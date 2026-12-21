@@ -15,15 +15,20 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type { WorkerEnv } from "../alchemy.run";
+import { dueRoutines, registerAssistants, registerRunner } from "./assistants";
 import { authentication } from "./auth";
+import type { Bindings } from "./bindings";
+import { registerBoat, sweepBoat } from "./boat";
 import { channelInput, channels, createChannel, cursor, hasChannel, history, messageInput, send } from "./chat";
+import { registerDocuments } from "./documents";
+import { registerFiles, sweepFiles } from "./files";
 import { invite } from "./invitations";
 import { connectLive, notifyTeam } from "./live";
-import { createWorkspace, members, settings, summary, type Workspace, workspaceInput, workspaceOf } from "./workspace";
+import { createWorkspace, members, settings, summary, workspaceInput, workspaceOf } from "./workspace";
 
 export { TeamLive } from "./live";
 
-const app = new Hono<{ Bindings: WorkerEnv; Variables: { user: User; workspace: Workspace } }>();
+const app = new Hono<Bindings>();
 const localeInput = z.object({ locale: z.enum(LOCALE_CODES), auto: z.boolean().default(false) });
 const socialProviders = { google: false, github: false, apple: false };
 const version = "0.1.0-edge";
@@ -51,7 +56,7 @@ async function currentUser(env: WorkerEnv, headers: Headers) {
 
 async function me(env: WorkerEnv, user: User): Promise<Me> {
   const org = await workspaceOf(env.DB, user.id);
-  return { user, organizations: org ? [summary(org)] : [] };
+  return { user, organizations: org ? [summary(org, env)] : [] };
 }
 
 function failure(path: string, code: string, message: string) {
@@ -59,20 +64,28 @@ function failure(path: string, code: string, message: string) {
   return path.startsWith("/api/auth/") ? error : { error };
 }
 
-app.use(
-  "/api/*",
-  bodyLimit({
-    maxSize: 16 * 1024,
-    onError: (c) => c.json(failure(c.req.path, "body.too_large", "Request body too large"), 413),
-  }),
-);
+const limit = bodyLimit({
+  maxSize: 16 * 1024,
+  onError: (c) => c.json(failure(c.req.path, "body.too_large", "Request body too large"), 413),
+});
+app.use("/api/*", (c, next) => {
+  const upload =
+    c.req.method === "POST" && /^\/api\/app\/organizations\/[^/]+\/channels\/[^/]+\/files$/.test(c.req.path);
+  return upload ? next() : limit(c, next);
+});
 app.use("/api/*", async (c, next) => {
-  if (c.req.method !== "GET" && c.req.method !== "HEAD" && c.req.header("origin") !== c.env.PUBLIC_URL) {
+  const runner = c.req.path === "/api/runner/claim" || c.req.path === "/api/runner/complete";
+  const allowed = runner
+    ? !c.req.raw.headers.has("origin") && !c.req.raw.headers.has("cookie")
+    : c.req.header("origin") === c.env.PUBLIC_URL;
+  if (c.req.method !== "GET" && c.req.method !== "HEAD" && !allowed) {
     return c.json(failure(c.req.path, "origin.refused", "Cross-origin request refused"), 403);
   }
   await next();
   if (c.res.status !== 101) c.header("Cache-Control", "no-store");
 });
+
+registerRunner(app);
 
 app.get("/api/health", (c) => c.json({ status: "ok", version, edition: "selfhost" } satisfies Health));
 
@@ -84,6 +97,7 @@ app.get("/api/instance", async (c) => {
     api: APP_API,
     minApi: APP_API,
     url: c.env.PUBLIC_URL,
+    sourceUrl: c.env.SOURCE_URL,
     signIn: { email: true, ...socialProviders },
     signup: "invite",
     ownerClaim: await waitingForOwner(c.env),
@@ -155,7 +169,7 @@ app.post("/api/app/organizations", async (c) => {
   if (existing?.role === "member")
     return c.json(failure(c.req.path, "org.forbidden", "Only the owner can create a workspace"), 403);
   const { saved, created } = await createWorkspace(c.env.DB, user.id, input.data);
-  const organization = summary(saved);
+  const organization = summary(saved, c.env);
   return c.json(
     {
       organization,
@@ -174,6 +188,11 @@ app.use("/api/app/organizations/:id/*", async (c, next) => {
   c.set("workspace", org);
   await next();
 });
+
+registerDocuments(app);
+registerBoat(app);
+registerFiles(app);
+registerAssistants(app);
 
 app.get("/api/app/organizations/:id/live", async (c) => {
   if (c.req.header("origin") !== c.env.PUBLIC_URL)
@@ -252,4 +271,23 @@ app.get("/api/app/organizations/:id/:part", async (c) => {
 
 app.notFound((c) => c.json(failure(c.req.path, "not_found", "Not found"), 404));
 
-export default app;
+async function cleanup(env: WorkerEnv, now: number) {
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM invitations WHERE expires_at <= unixepoch()"),
+    env.DB.prepare("DELETE FROM rateLimit WHERE lastRequest < ?").bind(now - 86_400_000),
+    env.DB.prepare("UPDATE runs SET handoff=NULL,expires=NULL,status='pending' WHERE expires<=?").bind(now),
+    env.DB.prepare("DELETE FROM session WHERE expiresAt < ?").bind(new Date(now).toISOString()),
+  ]);
+}
+
+export default {
+  fetch: app.fetch,
+  async scheduled(event: ScheduledController, env: WorkerEnv) {
+    await Promise.all([
+      cleanup(env, event.scheduledTime),
+      dueRoutines(env, event.scheduledTime),
+      sweepFiles(env),
+      sweepBoat(env),
+    ]);
+  },
+};
