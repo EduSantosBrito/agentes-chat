@@ -8,6 +8,8 @@ export type TeamMessage = {
   id: string;
   seq: number;
   channelId: string;
+  attachment?: { id: string; name: string; size: number };
+  agentName?: string;
   userId: string;
   text: string;
   createdAt: string;
@@ -33,8 +35,8 @@ export const teamApi = {
   invite(orgId: string, email: string) {
     return request<{ url: string; expiresAt: string }>(`${workspace(orgId)}/invitations`, { json: { email } });
   },
-  page(orgId: string, channelId: string, before?: number) {
-    return request<Page>(messages(orgId, channelId), { query: { before } });
+  page(orgId: string, channelId: string, before?: number, signal?: AbortSignal) {
+    return request<Page>(messages(orgId, channelId), { query: { before }, signal });
   },
   send(orgId: string, channelId: string, draft: Pick<TeamMessage, "id" | "text">) {
     return request<{ message: TeamMessage }>(messages(orgId, channelId), { json: draft });
@@ -47,17 +49,17 @@ export function useTeamMessages(orgId: string, channelId: string) {
   const queryKey = messagesKey(orgId, channelId);
   return useQuery({
     queryKey,
-    queryFn: async () => {
+    queryFn: async ({ signal }) => {
       const known = cache.getQueryData<Page>(queryKey);
       const last = known?.messages.at(-1);
-      let page = await teamApi.page(orgId, channelId);
+      let page = await teamApi.page(orgId, channelId, undefined, signal);
       if (!known || !last) return page;
       const newer = [];
       while (true) {
         newer.push(page.messages.filter((m) => m.seq > last.seq));
         const first = page.messages[0];
         if (!page.hasMore || !first || first.seq <= last.seq) break;
-        page = await teamApi.page(orgId, channelId, first.seq);
+        page = await teamApi.page(orgId, channelId, first.seq, signal);
       }
       return { messages: known.messages.concat(newer.reverse().flat()), hasMore: known.hasMore };
     },

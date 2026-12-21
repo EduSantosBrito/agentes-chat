@@ -12,9 +12,13 @@ import { useServerLocale } from "@/i18n";
 import { inDesktopApp } from "@/lib/desktop";
 import { followKeyboard } from "@/lib/keyboard-viewport";
 import { usePageTitle } from "@/lib/page-title";
+import { Assistants } from "./Assistants";
 import { channelsKey, teamApi, teamKey, useTeamLive } from "./api";
+import { Compute } from "./Compute";
 import { Conversation, TeamComposer } from "./Conversation";
 import { InviteGuest, NewChannel } from "./Dialogs";
+import { Documents } from "./Documents";
+import { Drive } from "./Files";
 import "./team-chat.css";
 
 export function TeamChat({ org, me, generalChannelId }: { org: OrgSummary; me: Me; generalChannelId: string }) {
@@ -22,7 +26,7 @@ export function TeamChat({ org, me, generalChannelId }: { org: OrgSummary; me: M
   const api = useApi();
   const nav = useNavDrawer();
   const leave = useSignOut();
-  const [dialog, setDialog] = useState<"invite" | "channel" | null>(null);
+  const [dialog, setDialog] = useState<"invite" | "channel" | "drive" | "docs" | "agents" | "boat" | null>(null);
   const close = () => setDialog(null);
   const channelRoute = useMatch({ from: "/org/$orgId/c/$channelId", shouldThrow: false });
   const selected = channelRoute?.params.channelId ?? generalChannelId;
@@ -45,6 +49,28 @@ export function TeamChat({ org, me, generalChannelId }: { org: OrgSummary; me: M
               <OrgMark logo={org.logo} />
               <strong>{org.name}</strong>
             </div>
+            <nav className="sidebar__group" aria-label={t("teamChat.workspace")}>
+              <Button
+                variant="ghost"
+                className="sidebar__item"
+                icon="agent"
+                disabled={!channel}
+                onClick={() => setDialog("agents")}
+              >
+                {t("assistantDesk.title")}
+              </Button>
+              <Button variant="ghost" className="sidebar__item" icon="drive" onClick={() => setDialog("drive")}>
+                {t("drive.title")}
+              </Button>
+              <Button variant="ghost" className="sidebar__item" icon="book" onClick={() => setDialog("docs")}>
+                {t("teamChat.documents")}
+              </Button>
+              {org.teamChat?.boat && (
+                <Button variant="ghost" className="sidebar__item" icon="computer" onClick={() => setDialog("boat")}>
+                  {t("teamChat.compute")}
+                </Button>
+              )}
+            </nav>
             <nav className="sidebar__group" aria-label={t("shell.channels")}>
               <div className="team-chat__row">
                 <h2 className="sidebar__label">{t("shell.channels")}</h2>
@@ -83,6 +109,12 @@ export function TeamChat({ org, me, generalChannelId }: { org: OrgSummary; me: M
                 </div>
               ))}
             </section>
+            {org.teamChat?.sourceUrl && (
+              <a className="sidebar__item" href={org.teamChat.sourceUrl} target="_blank" rel="noopener noreferrer">
+                <Icon name="code" size={16} />
+                {t("teamChat.source")}
+              </a>
+            )}
           </div>
           <div className="team-chat__row">
             <Avatar name={me.user.name} imageUrl={me.user.image} />
@@ -137,6 +169,10 @@ export function TeamChat({ org, me, generalChannelId }: { org: OrgSummary; me: M
           </div>
         </div>
       </div>
+      {dialog === "agents" && channel && <Assistants orgId={org.id} channel={channel} close={close} />}
+      {dialog === "drive" && <Drive orgId={org.id} close={close} />}
+      {dialog === "docs" && <Documents orgId={org.id} close={close} />}
+      {dialog === "boat" && org.teamChat?.boat && <Compute orgId={org.id} network={org.teamChat.boat} close={close} />}
       {dialog === "channel" && <NewChannel orgId={org.id} close={close} />}
       {dialog === "invite" && <InviteGuest orgId={org.id} members={members.data ?? []} close={close} />}
     </>
