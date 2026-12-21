@@ -1,5 +1,6 @@
 import { beforeAll, expect, test } from "bun:test";
-import type { WebSocket } from "miniflare";
+import type { WebSocket as TestSocket } from "miniflare";
+import { broadcast } from "../src/broadcast";
 import { joinTeam, local, makeTeam, origin, post, runtime, setup } from "./runtime";
 
 setup();
@@ -9,14 +10,14 @@ beforeAll(async () => {
   team = await makeTeam();
 });
 
-function upgrade(base: string, cookie: string, from = origin) {
-  return runtime.dispatchFetch(new URL(`${base}/live`, local), {
+function upgrade(base: string, cookie: string, from = origin, scoped = false) {
+  return runtime.dispatchFetch(new URL(`${base}/live${scoped ? "?topics=1" : ""}`, local), {
     headers: { cookie, origin: from, upgrade: "websocket" },
   });
 }
 
-async function connect(cookie: string) {
-  const response = await upgrade(team.base, cookie);
+async function connect(cookie: string, scoped = false) {
+  const response = await upgrade(team.base, cookie, origin, scoped);
   expect(response.status).toBe(101);
   const socket = response.webSocket;
   if (!socket) throw new Error("Missing socket after upgrade");
@@ -24,11 +25,22 @@ async function connect(cookie: string) {
   return socket;
 }
 
-function nextFrame(socket: WebSocket) {
+function nextFrame(socket: TestSocket) {
   return new Promise<unknown>((resolve) => {
     socket.addEventListener("message", (event) => resolve(event.data), { once: true });
   });
 }
+
+test("one broken connection cannot prevent later peers from receiving the hint", () => {
+  const received: string[] = [];
+  const disconnected = () => {
+    throw new Error("Disconnected");
+  };
+  const broken = { readyState: WebSocket.OPEN, send: disconnected, close: disconnected };
+  const healthy = { readyState: WebSocket.OPEN, send: (data: string) => received.push(data), close: () => {} };
+  expect(broadcast([broken, healthy], () => "messages")).toBe(1);
+  expect(received).toEqual(["messages"]);
+});
 
 test("only a same-origin WebSocket upgrade by a workspace member can subscribe", async () => {
   const { base, cookie } = team;
@@ -45,14 +57,14 @@ test("members receive refresh hints after hibernation but cannot publish frames"
   const joined = nextFrame(owner);
   const guestCookie = await joinTeam(team, "lia@example.com");
   expect(await joined).toBe("refresh");
-  const guest = await connect(guestCookie);
+  const guest = await connect(guestCookie, true);
   await runtime.unsafeEvictDurableObject("chat", "TeamLive", { name: organization.id, webSockets: "hibernate" });
 
   const posted = Promise.all([nextFrame(owner), nextFrame(guest)]);
   const message = { id: crypto.randomUUID(), text: "Private message" };
   const sent = await post(`${base}/channels/${generalChannelId}/messages`, message, { cookie: guestCookie });
   expect(sent.ok).toBe(true);
-  expect(await posted).toEqual(["refresh", "refresh"]);
+  expect(await posted).toEqual(["refresh", "messages"]);
 
   const frames: unknown[] = [];
   owner.addEventListener("message", (event) => frames.push(event.data));
@@ -63,5 +75,7 @@ test("members receive refresh hints after hibernation but cannot publish frames"
   expect((await post(`${base}/channels`, { name: "support" }, { cookie })).ok).toBe(true);
   await created;
   expect(frames).toEqual(["refresh"]);
-  owner.close();
+  const goodbye = new Promise<number>((resolve) => owner.addEventListener("close", (event) => resolve(event.code)));
+  owner.close(1000);
+  expect(await goodbye).toBe(1000);
 });

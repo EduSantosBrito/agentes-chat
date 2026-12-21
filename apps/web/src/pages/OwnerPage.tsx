@@ -13,11 +13,6 @@ import { NameHint, PasswordHelp } from "@/pages/AuthPage";
 
 type Problem = "noLink" | "wrongLink" | "taken";
 
-/**
- * The installer's owner link (ADR 0060 §6): the installation's first account, with a name, an email
- * and a password, in the sign-in screen's style. The password is required: whoever opens the link is
- * on another computer or a phone, with nothing else that could sign them in again.
- */
 export function OwnerPage({ claim, invited }: { claim: string | null; invited: boolean }) {
   const { t } = useTranslation();
   const auth = useAuth();

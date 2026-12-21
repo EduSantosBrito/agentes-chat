@@ -11,7 +11,19 @@ export const owner = { ...login, name: "Nilo", token };
 export let runtime: Miniflare;
 export let local: URL;
 
-export function setup() {
+export async function migrate(from: number, through = Infinity) {
+  const db = await runtime.getD1Database("DB");
+  const dir = `${import.meta.dir}/../migrations`;
+  const files = Array.from(new Bun.Glob("*.sql").scanSync(dir)).sort();
+  for (const file of files) {
+    const version = Number.parseInt(file, 10);
+    if (version < from || version > through) continue;
+    const sql = await Bun.file(`${dir}/${file}`).text();
+    await db.exec(sql.replaceAll("\n", " ").replaceAll(";", ";\n"));
+  }
+}
+
+export function setup(through?: number) {
   beforeAll(async () => {
     const bundle = await Bun.build({
       entrypoints: [`${import.meta.dir}/../src/index.ts`],
@@ -46,13 +58,7 @@ export function setup() {
       ],
     });
     local = await runtime.ready;
-    const db = await runtime.getD1Database("DB");
-    const dir = `${import.meta.dir}/../migrations`;
-    const files = Array.from(new Bun.Glob("*.sql").scanSync(dir)).sort();
-    for (const file of files) {
-      const sql = await Bun.file(`${dir}/${file}`).text();
-      await db.exec(sql.replaceAll("\n", " ").replaceAll(";", ";\n"));
-    }
+    await migrate(1, through);
   });
 
   afterAll(async () => {
