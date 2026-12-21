@@ -19,6 +19,7 @@ import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingConversation } from "@/components/Loading";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { messagesKey, type TeamChannel, type TeamMessage, teamApi, useTeamMessages } from "./api";
+import { Download, useAttachment } from "./Files";
 
 type ConversationProps = { orgId: string; channel: TeamChannel };
 
@@ -30,6 +31,7 @@ export function Conversation({
 }: ConversationProps & { members: Member[]; userId: string }) {
   const { t, i18n } = useTranslation();
   const recent = useTeamMessages(orgId, channel.id);
+  const own = (message: TeamMessage) => !message.agentName && message.userId === userId;
   const [history, setHistory] = useState<TeamMessage[]>([]);
   const list = useRef<HTMLDivElement>(null);
   const [away, setAway] = useState(false);
@@ -49,7 +51,7 @@ export function Conversation({
     if (prepend.current !== null) {
       box.scrollTop += box.scrollHeight - prepend.current;
       prepend.current = null;
-    } else if (shown.current !== latest?.id && (!away || latest?.userId === userId)) {
+    } else if (shown.current !== latest?.id && (!away || (latest && own(latest)))) {
       box.scrollTop = box.scrollHeight;
     }
     shown.current = latest?.id;
@@ -82,17 +84,26 @@ export function Conversation({
         {!first && <EmptyState icon="channel">{t("chat.sayHiChannel", { channel: channel.name })}</EmptyState>}
         {rows.map((message) => {
           const member = members.find((m) => m.userId === message.userId);
-          const author = member?.name ?? t("channel.unknownPerson");
+          const person = member?.name ?? t("channel.unknownPerson");
+          const author = message.agentName ? t("teamChat.author", { agent: message.agentName, person }) : person;
           return (
             <Message
               key={message.id}
-              avatar={<Avatar name={author} imageUrl={member?.image} />}
+              avatar={
+                message.agentName ? (
+                  <Avatar name={message.agentName} kind="agent" />
+                ) : (
+                  <Avatar name={person} imageUrl={member?.image} />
+                )
+              }
               author={author}
-              own={message.userId === userId}
+              agent={!!message.agentName}
+              own={own(message)}
               time={<time dateTime={message.createdAt}>{clock.format(new Date(message.createdAt))}</time>}
               meta={formatFullDate(i18n.language, message.createdAt)}
             >
-              <MessageText>{message.text}</MessageText>
+              {message.text && <MessageText>{message.text}</MessageText>}
+              {message.attachment && <Download orgId={orgId} file={message.attachment} />}
             </Message>
           );
         })}
@@ -123,6 +134,7 @@ export function TeamComposer({ orgId, channel }: ConversationProps) {
   const draft = drafts[channel.id];
   const value = draft?.text ?? "";
   const limit = useTextLimit(4000);
+  const attachment = useAttachment(orgId, channel);
   const send = useMutation({
     meta: { silent: true },
     mutationFn: ({ channelId, ...body }: Pick<TeamMessage, "channelId" | "id" | "text">) =>
@@ -142,6 +154,9 @@ export function TeamComposer({ orgId, channel }: ConversationProps) {
           label={label}
           placeholder={label}
           sendLabel={t("channel.send")}
+          add={{ button: t("composer.add.button"), tip: t("channel.attach") }}
+          attachLabel={t("channel.attach")}
+          onFiles={attachment.onFiles}
           value={value}
           onChange={(text) => setDrafts({ ...drafts, [channel.id]: { text } })}
           sendBlocked={overLimit(value, limit)}
@@ -159,6 +174,7 @@ export function TeamComposer({ orgId, channel }: ConversationProps) {
           }}
         />
       </Locked>
+      {attachment.dialog}
     </div>
   );
 }

@@ -26,6 +26,15 @@
   display: block;
 }
 
+.team-chat .sidebar__item {
+  justify-content: flex-start;
+}
+
+.team-chat__output {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .team-chat__messages {
   overflow-anchor: none;
   overscroll-behavior: contain;
