@@ -70,11 +70,15 @@ export function useTeamLive(orgId: string) {
   const [reconnecting, setReconnecting] = useState(false);
   useEffect(() => {
     const url = new URL(`${workspace(orgId)}/live`, window.location.origin);
+    url.searchParams.set("topics", "1");
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     let current: SocketLike;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
     const refresh = () => void cache.invalidateQueries({ queryKey: teamKey(orgId) });
+    const resume = () => {
+      if (!document.hidden) refresh();
+    };
     const connect = () => {
       current = socket(url.href);
       current.onopen = () => {
@@ -84,14 +88,21 @@ export function useTeamLive(orgId: string) {
       };
       current.onmessage = ({ data }) => {
         if (data === "refresh") refresh();
+        if (data === "messages") void cache.invalidateQueries({ queryKey: [...teamKey(orgId), "messages"] });
       };
       current.onclose = () => {
         setReconnecting(true);
+        // The browser hides the upgrade status. An authenticated read lets the app handle an expired session.
+        void cache.invalidateQueries({ queryKey: [...teamKey(orgId), "members"] });
         timer = setTimeout(connect, BACKOFF_MS[Math.min(attempt++, BACKOFF_MS.length - 1)]);
       };
     };
     connect();
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("online", resume);
     return () => {
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("online", resume);
       clearTimeout(timer);
       current.onclose = current.onopen = current.onmessage = null;
       current.close();

@@ -225,7 +225,7 @@ app.post(messagesPath, async (c) => {
   const orgId = c.get("workspace").id;
   const saved = await send(c.env.DB, orgId, c.req.param("channelId"), c.get("user").id, input.data);
   if (!saved) return c.json(failure(c.req.path, "message.conflict", "Message ID already used"), 409);
-  if (saved.created) c.executionCtx.waitUntil(notifyTeam(c.env, orgId));
+  if (saved.created) c.executionCtx.waitUntil(notifyTeam(c.env, orgId, "messages"));
   return c.json({ message: saved.message }, saved.created ? 201 : 200);
 });
 
