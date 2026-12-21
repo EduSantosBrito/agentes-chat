@@ -59,7 +59,7 @@ export function Documents({ orgId, close }: { orgId: string; close: () => void }
     setDraft({ original, title: original?.title ?? "", body: original?.body ?? "" });
   };
   const titleLimit = useTextLimit(100);
-  const bodyLimit = useTextLimit(4000);
+  const bodyLimit = { ...useTextLimit(4000), countWhitespace: true };
   const valid = draft?.title.trim() && !overLimit(draft.title, titleLimit) && !overLimit(draft.body, bodyLimit);
   return (
     <Dialog open title={t("teamChat.documents")} description={t("teamChat.shared")} onOpenChange={close}>

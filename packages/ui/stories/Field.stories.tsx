@@ -76,6 +76,13 @@ export const OverLimit: Story = {
   name: "Over the limit",
   args: { label: "Description", children: <Textarea value={"A".repeat(134)} onChange={() => {}} limit={limit} /> },
 };
+export const Verbatim: Story = {
+  name: "Final newline counts toward the limit",
+  args: {
+    label: "Document",
+    children: <Textarea value={`${"A".repeat(120)}\n`} readOnly limit={{ ...limit, countWhitespace: true }} />,
+  },
+};
 export const Small: Story = {
   name: "Small, in a bar",
   render: () => (
