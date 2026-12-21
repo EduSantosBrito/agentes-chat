@@ -26,11 +26,12 @@ test("teammates cannot overwrite or remove newer edits through a stale document"
       method: "DELETE",
       headers: { origin, cookie: team.cookie },
     });
-  expect((await edit("Correction", guest)).status).toBe(200);
+  const correction = "x\u001f\u001f\u001f".repeat(1000);
+  expect((await edit(correction, guest)).status).toBe(200);
   expect((await edit("Old draft", team.cookie)).status).toBe(409);
   expect((await remove(document.revision)).status).toBe(409);
   expect(await (await get(collection, team.cookie)).json()).toMatchObject({
-    documents: [{ body: "Correction", revision: 2 }],
+    documents: [{ body: correction, revision: 2 }],
   });
   expect((await remove(2)).status).toBe(200);
   expect(await (await get(collection, guest)).json()).toEqual({ documents: [] });
