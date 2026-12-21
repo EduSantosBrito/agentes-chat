@@ -2,6 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Infisical from "@alchemy.run/infisical";
 import * as Alchemy from "alchemy";
 import { Config, ConfigProvider, Effect, Schema } from "effect";
+import type { TeamLive } from "./src/live";
 
 const publicUrl = Config.schema(
   Schema.URL.check(
@@ -30,6 +31,7 @@ const worker = Effect.gen(function* () {
     },
     env: {
       DB: Cloudflare.D1.Database("DB", { migrations: "./migrations" }),
+      LIVE: Cloudflare.DurableObject<TeamLive>("LIVE", { className: "TeamLive" }),
       PUBLIC_URL: url.origin,
       AGENTES_SECRET: Config.schema(Schema.Redacted(Schema.String.check(Schema.isMinLength(32))), "AGENTES_SECRET"),
       OWNER_CLAIM_SHA256: Config.schema(

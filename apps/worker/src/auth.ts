@@ -6,6 +6,7 @@ import { constantTimeEqual } from "better-auth/crypto";
 import { z } from "zod";
 import type { WorkerEnv } from "../alchemy.run";
 import { join, pendingInvite, tokenDigest } from "./invitations";
+import { notifyTeam } from "./live";
 
 const claim = z.object({
   token: z.string().regex(/^[A-Za-z0-9_-]{20,200}$/),
@@ -16,22 +17,23 @@ const claim = z.object({
 
 function registration<Path extends "/owner-claim" | "/invite-claim">(
   path: Path,
-  { DB, OWNER_CLAIM_SHA256 }: WorkerEnv,
+  env: WorkerEnv,
+  execution?: Pick<ExecutionContext, "waitUntil">,
 ) {
   return createAuthEndpoint(path, { method: "POST", body: claim, use: [formCsrfMiddleware] }, async (ctx) => {
     const { token, email, password, name } = ctx.body;
     const digest = tokenDigest(token);
-    const invited = path === "/invite-claim";
-    if (invited) {
-      if (!(await pendingInvite(DB, digest, email))) throw new APIError("UNAUTHORIZED");
-    } else if (!constantTimeEqual(digest, OWNER_CLAIM_SHA256)) throw new APIError("UNAUTHORIZED");
+    const { DB } = env;
+    const orgId = path === "/invite-claim" ? await pendingInvite(DB, digest, email) : null;
+    if (path === "/invite-claim" ? !orgId : !constantTimeEqual(digest, env.OWNER_CLAIM_SHA256))
+      throw new APIError("UNAUTHORIZED");
     if (nameIsPassword(name, password)) throw new APIError("BAD_REQUEST", { code: "NAME_IS_PASSWORD" });
 
     const hash = await ctx.context.password.hash(password);
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const [created] = await DB.batch([
-      ...(invited
+      ...(orgId
         ? join(DB, digest, email, id, name, now)
         : [
             DB.prepare(`INSERT INTO "user" (id, name, email, emailVerified, createdAt, updatedAt)
@@ -47,6 +49,7 @@ function registration<Path extends "/owner-claim" | "/invite-claim">(
       ),
     ]);
     if (!created?.meta.changes) throw new APIError("CONFLICT");
+    if (orgId) execution?.waitUntil(notifyTeam(env, orgId));
     const adapter = ctx.context.internalAdapter;
     const user = await adapter.findUserById(id);
     const session = user && (await adapter.createSession(id));
@@ -57,7 +60,7 @@ function registration<Path extends "/owner-claim" | "/invite-claim">(
   });
 }
 
-export function authentication(env: WorkerEnv) {
+export function authentication(env: WorkerEnv, execution?: Pick<ExecutionContext, "waitUntil">) {
   return betterAuth({
     baseURL: env.PUBLIC_URL,
     secret: env.AGENTES_SECRET,
@@ -78,7 +81,10 @@ export function authentication(env: WorkerEnv) {
     plugins: [
       {
         id: "private-sign-in",
-        endpoints: { ownerClaim: registration("/owner-claim", env), inviteClaim: registration("/invite-claim", env) },
+        endpoints: {
+          ownerClaim: registration("/owner-claim", env),
+          inviteClaim: registration("/invite-claim", env, execution),
+        },
       },
     ],
   });
