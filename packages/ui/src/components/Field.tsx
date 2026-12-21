@@ -265,6 +265,7 @@ export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: s
  */
 export interface TextLimit {
   max: number;
+  countWhitespace?: boolean;
   /** For the counter's digits: "90.120 / 100.000". */
   locale: string;
   /** The line past the limit, given the length: its size, the limit, then the way out. */
@@ -274,13 +275,14 @@ export interface TextLimit {
 /** A field shows how much it holds from this share of its limit. Mirror: `LIMIT_NEAR` in packages/client message-length.ts. */
 const LIMIT_NEAR = 0.9;
 
-/** Counted as the server counts it (trimmed). */
+const textLength = (value: string, limit: TextLimit) => (limit.countWhitespace ? value.length : value.trim().length);
+
 export const overLimit = (value: string, limit: TextLimit | undefined) =>
-  limit !== undefined && value.trim().length > limit.max;
+  limit !== undefined && textLength(value, limit) > limit.max;
 
 /** Whether `LimitLine` shows anything for this value: from 90% of the limit. */
 export const limitShown = (value: string, limit: TextLimit | undefined) =>
-  limit !== undefined && value.trim().length >= limit.max * LIMIT_NEAR;
+  limit !== undefined && textLength(value, limit) >= limit.max * LIMIT_NEAR;
 
 /**
  * Under a field with a limit (`Textarea`'s `limit`, or beside a bare textarea): nothing below 90% of it, then a quiet
@@ -288,7 +290,7 @@ export const limitShown = (value: string, limit: TextLimit | undefined) =>
  */
 export function LimitLine({ id, value, limit }: { id?: string; value: string; limit: TextLimit }) {
   if (!limitShown(value, limit)) return null;
-  const length = value.trim().length;
+  const length = textLength(value, limit);
   if (length > limit.max)
     return (
       <span id={id} className="ac-limit ac-field__error" aria-live="polite">
