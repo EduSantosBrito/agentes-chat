@@ -33,7 +33,11 @@ that workspace to send a refresh hint to its hibernating WebSockets. The hint co
 message content, author or channel. Only the Worker can request a broadcast. A browser must
 present a session from the same origin and belong to that workspace to subscribe.
 
+A client can request message-only hints with `?topics=1`. Its subscription tag survives
+hibernation. A message then refreshes history without fetching the channel and member lists.
+Other changes and older clients still use the full refresh. A failed send affects only that socket.
+
 The socket is not a delivery log. A disconnected client can miss a hint. Clients read through
-the authenticated HTTP API on connection and reconnect. This trades an extra read per active
+the authenticated HTTP API on connection, reconnect and return to the tab. This trades an extra read per active
 client for not maintaining a second copy of history or an always-on server. A failed notification
 does not roll back a message. The next refresh can recover it.

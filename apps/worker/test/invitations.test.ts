@@ -13,6 +13,7 @@ test("the owner reserves two seats with expiring, email-bound, single-use links"
 
   expect((await issue(login.email)).status).toBe(409);
   expect((await post("/api/app/organizations/other/invitations", { email: first }, { cookie })).status).toBe(404);
+  expect((await issue("typo@example.com")).status).toBe(201);
   const old = await inviteToken(await issue(first));
   const expired = await inviteToken(await issue(first));
   expect((await claim(old, first)).status).toBe(401);

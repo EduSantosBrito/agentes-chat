@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { ApiError } from "@agenteschat/client";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -109,13 +110,15 @@ test("history stays contiguous across a live burst, even after loading older mes
   await settle();
   expect(screen().getByText("Between reads")).toBeTruthy();
   messages.push(...Array.from({ length: 53 }, (_, i) => line(i + 53, `Burst ${i + 1}`)));
-  state.members = state.members.map((member) => ({ ...member, name: "Lu Rio" }));
-  await act(async () => live.onmessage?.({ data: "refresh" }));
+  await act(async () => live.onmessage?.({ data: "messages" }));
   await settle();
   const log = within(screen().getByRole("log"));
   expect(log.getAllByText(/^(Note |Between reads|Burst )/).map((el) => el.textContent)).toEqual(
     messages.map((m) => m.text),
   );
+  state.members = state.members.map((member) => ({ ...member, name: "Lu Rio" }));
+  await act(async () => live.onmessage?.({ data: "refresh" }));
+  await settle();
   expect(log.getAllByText("Lu Rio").length).toBeGreaterThan(0);
 
   await act(async () => live.drop());
@@ -124,6 +127,22 @@ test("history stays contiguous across a live burst, even after loading older mes
   await act(async () => sockets.last().open());
   await settle();
   expect(log.getByText("While offline")).toBeTruthy();
+});
+
+test("a dropped socket with an expired session returns to sign-in and clears the conversation", async () => {
+  const state = workspace();
+  const api = createFakeApi(state);
+  restore = serveTeam({ messages: [line(1, "Private note")] });
+  const { sockets, router } = await renderApp("/", { api });
+  expect(screen().getByText("Private note")).toBeTruthy();
+  state.me = null;
+  api.orgs.members = async () => {
+    throw new ApiError(401, "unauthorized", "Sign in to continue");
+  };
+  await act(async () => sockets.last().drop());
+  await settle(6);
+  expect(router.state.location.pathname).toBe("/login");
+  expect(screen().queryByText("Private note")).toBeNull();
 });
 
 test("a channel switch keeps the draft, a retry reuses the message id, and signing out leaves the workspace", async () => {
