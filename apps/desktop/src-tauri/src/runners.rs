@@ -69,12 +69,22 @@ struct Runner {
     started_at: Option<Instant>,
 }
 
-#[derive(Default)]
 pub struct Runners {
     inner: Mutex<BTreeMap<String, Runner>>,
     prepared: Once,
     quitting: AtomicBool,
     shut_down: AtomicBool,
+}
+
+impl Default for Runners {
+    fn default() -> Self {
+        Self {
+            inner: Mutex::new(BTreeMap::new()),
+            prepared: Once::new(),
+            quitting: AtomicBool::new(false),
+            shut_down: AtomicBool::new(false),
+        }
+    }
 }
 
 /// 1, 2, 4, 8, 16, 32, then 60 seconds.
