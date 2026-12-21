@@ -35,7 +35,7 @@ export function Compute({ orgId, close, network }: { orgId: string; close: () =>
   const [command, setCommand] = useState("");
   const [approved, approve] = useState(false);
   const [id, identify] = useState(() => crypto.randomUUID());
-  const limit = useTextLimit(2000);
+  const limit = { ...useTextLimit(2000), countWhitespace: true };
   const cache = useQueryClient();
   const queryKey = [...teamKey(orgId), "boat"];
   const path = `/api/app/organizations/${enc(orgId)}/boat`;

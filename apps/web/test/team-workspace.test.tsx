@@ -28,6 +28,22 @@ async function click(el: HTMLElement) {
   await settle(5);
 }
 const current = () => within(screen().getByRole("dialog"));
+test("document length includes a final newline without dropping pasted text", async () => {
+  await open((url) => (url.pathname.endsWith("/documents") ? Response.json({ documents: [] }) : undefined));
+  await click(screen().getByText("Documentos da equipe"));
+  await click(current().getByText("Novo documento"));
+  fireEvent.change(current().getByLabelText("Título do documento"), { target: { value: "Agenda" } });
+  const body = current().getByLabelText("Conteúdo");
+  const save = current().getByRole("button", { name: "Salvar" });
+  const pasted = `${"x".repeat(4000)}\n`;
+  fireEvent.change(body, { target: { value: pasted } });
+  expect(body.getAttribute("aria-invalid")).toBe("true");
+  expect(save.hasAttribute("disabled")).toBe(true);
+  expect(body).toHaveProperty("value", pasted);
+  fireEvent.change(body, { target: { value: pasted.slice(1) } });
+  expect(save.hasAttribute("disabled")).toBe(false);
+});
+
 test("a stale save leaves the local draft intact until the user chooses the newer document", async () => {
   let body = "Team";
   let offline = false;
@@ -67,7 +83,11 @@ test("internet-enabled Boat execution needs approval for the exact command and r
   await click(screen().getByText("Tarefas remotas"));
   expect(current().getByText(/portas que você abrir/)).toBeTruthy();
   const command = current().getByRole("textbox");
-  const run = current().getByText("Executar no Boat");
+  const run = current().getByRole("button", { name: "Executar no Boat" });
+  fireEvent.change(command, { target: { value: `${"x".repeat(2000)}\n` } });
+  await click(current().getByRole("checkbox"));
+  expect(run.hasAttribute("disabled")).toBe(true);
+  expect(command.getAttribute("aria-invalid")).toBe("true");
   fireEvent.change(command, { target: { value: "pwd" } });
   await click(current().getByRole("checkbox"));
   fireEvent.change(command, { target: { value: "date" } });
