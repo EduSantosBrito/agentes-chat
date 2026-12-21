@@ -27,7 +27,9 @@ export function serveTeam({
     { id: ENG_ID, name: "engineering" },
   ],
   post,
+  handle,
 }: {
+  handle?: (url: URL, init: RequestInit) => Response | Promise<Response> | undefined;
   messages?: TeamMessage[];
   channels?: TeamChannel[];
   post?: (path: string, body: string) => Response;
@@ -38,6 +40,8 @@ export function serveTeam({
     async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : String(input), window.location.origin);
       if (!url.pathname.startsWith("/api/")) return real(input, init);
+      const response = handle?.(url, init ?? {});
+      if (response) return response;
       if (init?.method === "POST" && post) return post(url.pathname, String(init.body));
       if (url.pathname === `${root}/channels`) return Response.json({ channels });
       const channel = channels.find(({ id }) => url.pathname === `${root}/channels/${id}/messages`);

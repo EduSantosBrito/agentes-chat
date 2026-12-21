@@ -1757,6 +1757,252 @@
   "auth.owner.takenLead": {
     "value": "Sign in with your account."
   },
+  "assistantDesk.title": {
+    "value": "My agents"
+  },
+  "assistantDesk.privacy": {
+    "value": "Only you see your requests and drafts. Your team sees only replies you approve."
+  },
+  "assistantDesk.start": {
+    "value": "Create a private agent with instructions for how to answer."
+  },
+  "assistantDesk.profiles": {
+    "value": "Manage agents"
+  },
+  "assistantDesk.memoryHint": {
+    "value": "Optional. Every prompt includes these notes. Only you can change them."
+  },
+  "assistantDesk.method": {
+    "value": "How to get replies"
+  },
+  "assistantDesk.manual": {
+    "value": "Copy and paste"
+  },
+  "assistantDesk.ollama": {
+    "value": "Local Ollama (installed model required)"
+  },
+  "assistantDesk.ollamaHelp": {
+    "value": "The runner sends the prompt to your local Ollama model and returns the reply here."
+  },
+  "assistantDesk.forwardHelp": {
+    "value": "The runner asks you to copy the prompt to your personal app and paste the reply back into the terminal."
+  },
+  "assistantDesk.codex": {
+    "value": "Codex on my computer"
+  },
+  "assistantDesk.claude": {
+    "value": "Claude on my computer"
+  },
+  "assistantDesk.account": {
+    "value": "Use your own account. Never paste passwords, keys or tokens here."
+  },
+  "assistantDesk.deleteProfile": {
+    "value": "Delete {{name}}, its routines and private history? Messages already posted will stay in their channels."
+  },
+  "assistantDesk.newRequest": {
+    "value": "New request"
+  },
+  "assistantDesk.createRequest": {
+    "value": "Prepare prompt"
+  },
+  "assistantDesk.prompt": {
+    "value": "Request"
+  },
+  "assistantDesk.notes": {
+    "value": "Notes for this request (optional)"
+  },
+  "assistantDesk.notesHint": {
+    "value": "Include any context you want to share. The agent can't read channel messages."
+  },
+  "assistantDesk.destination": {
+    "value": "If you approve, the reply goes to #{{channel}}."
+  },
+  "assistantDesk.empty": {
+    "value": "You have no requests yet."
+  },
+  "assistantDesk.history": {
+    "value": "History"
+  },
+  "assistantDesk.pending": {
+    "value": "Waiting for you"
+  },
+  "assistantDesk.running": {
+    "value": "Waiting for a reply"
+  },
+  "assistantDesk.review": {
+    "value": "Ready for review"
+  },
+  "assistantDesk.published": {
+    "value": "Posted"
+  },
+  "assistantDesk.cancelled": {
+    "value": "Canceled"
+  },
+  "assistantDesk.input": {
+    "value": "Full prompt"
+  },
+  "assistantDesk.copyPrompt": {
+    "value": "Copy prompt"
+  },
+  "assistantDesk.manualHelp": {
+    "value": "Paste the full prompt into your own AI account. Bring the reply back here to review it."
+  },
+  "assistantDesk.result": {
+    "value": "Private reply"
+  },
+  "assistantDesk.saveResult": {
+    "value": "Save for review"
+  },
+  "assistantDesk.publish": {
+    "value": "Approve and post to #{{channel}}"
+  },
+  "assistantDesk.checkReply": {
+    "value": "Check the reply for private details before you post it."
+  },
+  "assistantDesk.cancelRequest": {
+    "value": "Cancel request"
+  },
+  "assistantDesk.cancelConfirm": {
+    "value": "Cancel this request? You won't be able to post its reply."
+  },
+  "assistantDesk.localHelp": {
+    "value": "In the project's root folder, run this command with your own account. Paste the code only when the terminal asks for it."
+  },
+  "assistantDesk.command": {
+    "value": "Terminal command"
+  },
+  "assistantDesk.copyCommand": {
+    "value": "Copy command"
+  },
+  "assistantDesk.generate": {
+    "value": "Get one-time code"
+  },
+  "assistantDesk.replace": {
+    "value": "Replace code"
+  },
+  "assistantDesk.code": {
+    "value": "One-time code"
+  },
+  "assistantDesk.copyCode": {
+    "value": "Copy code"
+  },
+  "assistantDesk.codeHelp": {
+    "value": "Keep the code private. It lasts 15 minutes. A new code invalidates any earlier attempt."
+  },
+  "assistantDesk.expired": {
+    "value": "The code has expired. Get a new one to try again."
+  },
+  "assistantDesk.routineHelp": {
+    "value": "Each day a private request appears here. You choose when to run it and whether to post the reply."
+  },
+  "assistantDesk.newRoutine": {
+    "value": "New daily routine"
+  },
+  "assistantDesk.createRoutine": {
+    "value": "Create routine"
+  },
+  "assistantDesk.hour": {
+    "value": "Daily time (UTC)"
+  },
+  "assistantDesk.routineTime": {
+    "value": "Daily at {{time}} UTC"
+  },
+  "assistantDesk.noRoutines": {
+    "value": "No daily routines yet."
+  },
+  "teamChat.standardHelp": {
+    "value": "Only run commands you trust. This Boat machine has internet access and any ports you open may be public. The command stops after 10 seconds."
+  },
+  "teamChat.emptyFile": {
+    "value": "This file is empty. Choose another file."
+  },
+  "teamChat.fileName": {
+    "value": "Use a shorter file name without slashes or control characters."
+  },
+  "teamChat.workspace": {
+    "value": "Workspace"
+  },
+  "teamChat.documents": {
+    "value": "Team documents"
+  },
+  "teamChat.newDoc": {
+    "value": "New document"
+  },
+  "teamChat.docTitle": {
+    "value": "Document title"
+  },
+  "teamChat.body": {
+    "value": "Content"
+  },
+  "teamChat.shared": {
+    "value": "Everyone on the team can read and edit these documents."
+  },
+  "teamChat.conflict": {
+    "value": "Someone else saved a change. Copy your edits before reloading the document."
+  },
+  "teamChat.emptyDocs": {
+    "value": "No team documents yet."
+  },
+  "teamChat.deleteDoc": {
+    "value": "Delete this document for everyone?"
+  },
+  "teamChat.source": {
+    "value": "Source code"
+  },
+  "teamChat.compute": {
+    "value": "Remote tasks"
+  },
+  "teamChat.computeHelp": {
+    "value": "Run one command in a new Boat machine. The machine has no external network access. The command stops after 10 seconds. Only you can see the output."
+  },
+  "teamChat.cost": {
+    "value": "This uses Boat credits. Never include secrets."
+  },
+  "teamChat.confirm": {
+    "value": "I approve this charge"
+  },
+  "teamChat.command": {
+    "value": "Shell command"
+  },
+  "teamChat.run": {
+    "value": "Run on Boat"
+  },
+  "teamChat.stop": {
+    "value": "Stop task"
+  },
+  "teamChat.starting": {
+    "value": "Starting"
+  },
+  "teamChat.running": {
+    "value": "Running"
+  },
+  "teamChat.stopping": {
+    "value": "Stopping"
+  },
+  "teamChat.succeeded": {
+    "value": "Completed"
+  },
+  "teamChat.failed": {
+    "value": "Failed"
+  },
+  "teamChat.cancelled": {
+    "value": "Canceled"
+  },
+  "teamChat.noOutput": {
+    "value": "No output"
+  },
+  "teamChat.load": {
+    "value": "Reload"
+  },
+  "teamChat.author": {
+    "value": "{{agent}} · approved by {{person}}"
+  },
+  "teamChat.sendFile": {
+    "value": "Send a file to #{{channel}}"
+  },
+  "teamChat.singleFile": {
+    "value": "Choose one file at a time."
+  },
   "teamChat.join": {
     "value": "Join the team"
   },

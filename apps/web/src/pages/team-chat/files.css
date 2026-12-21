@@ -1,0 +1,15 @@
+.team-file-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.team-file-label {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: var(--space-1);
+  text-align: start;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
