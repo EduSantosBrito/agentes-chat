@@ -751,6 +751,12 @@
       "takenLead": "Accedi con il tuo account."
     }
   },
+  "teamChat": {
+    "join": "Unisciti al team",
+    "checkInvite": "Controlla l’indirizzo email dell’invito o chiedi un nuovo link.",
+    "channelName": "Usa fino a 60 lettere minuscole, numeri, trattini o trattini bassi.",
+    "inviteHelp": "Puoi invitare due persone. Condividi ogni link in privato. Un nuovo link per lo stesso indirizzo email sostituisce il precedente."
+  },
   "invite": {
     "invitedYouNoName": "Sei stato invitato in {{org}}",
     "emailHelp": "L'invito vale solo per questa email.",

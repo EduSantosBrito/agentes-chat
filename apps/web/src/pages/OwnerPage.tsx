@@ -18,7 +18,7 @@ type Problem = "noLink" | "wrongLink" | "taken";
  * and a password, in the sign-in screen's style. The password is required: whoever opens the link is
  * on another computer or a phone, with nothing else that could sign them in again.
  */
-export function OwnerPage({ claim }: { claim: string | null }) {
+export function OwnerPage({ claim, invited }: { claim: string | null; invited: boolean }) {
   const { t } = useTranslation();
   const auth = useAuth();
   const navigate = useNavigate();
@@ -43,22 +43,28 @@ export function OwnerPage({ claim }: { claim: string | null }) {
     }
     setPending(true);
     setError(null);
-    const result = await auth.ownerClaim({ token: claim, name: name.trim(), email: email.trim(), password });
+    const register = invited ? auth.inviteClaim : auth.ownerClaim;
+    const result = await register({ token: claim, name: name.trim(), email: email.trim(), password });
     setPending(false);
     if (result.ok) {
       prepareBurst(header.current ?? document.body)();
       qc.clear();
-      await navigate({ to: "/onboarding" });
+      await navigate({ to: invited ? "/" : "/onboarding" });
       return;
     }
+    if (invited && result.status === 401) return setError(t("teamChat.checkInvite"));
     if (result.status === 401) return setProblem("wrongLink");
     if (result.status === 409) return setProblem("taken");
     setError(authErrorText(t, result));
   };
 
-  const [title, lead] = problem
-    ? [t(`auth.owner.${problem}`), t(`auth.owner.${problem}Lead`)]
-    : [t("auth.owner.title"), null];
+  const [title, lead] = invited
+    ? problem
+      ? [t("invite.goneTitle"), t("invite.goneLead")]
+      : [t("teamChat.join"), null]
+    : problem
+      ? [t(`auth.owner.${problem}`), t(`auth.owner.${problem}Lead`)]
+      : [t("auth.owner.title"), null];
 
   return (
     <AuthShell>
@@ -136,7 +142,7 @@ export function OwnerPage({ claim }: { claim: string | null }) {
                   </p>
                 )}
                 <Button type="submit" variant="primary" size="lg" block kbd={["↵"]} loading={pending} disabled={!ready}>
-                  {t("auth.owner.create")}
+                  {invited ? t("auth.createAccount") : t("auth.owner.create")}
                 </Button>
               </>
             )}

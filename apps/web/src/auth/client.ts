@@ -84,4 +84,5 @@ export interface AuthClient {
   signInCode(code: string): Promise<AuthResult>;
   /** The installation's owner, from the installer's link (`/owner#claim=`): made once, then signed in. */
   ownerClaim(input: { token: string; name: string; email: string; password: string }): Promise<AuthResult>;
+  inviteClaim: AuthClient["ownerClaim"];
 }

@@ -107,6 +107,10 @@ export function createFakeAuth(
       calls.push({ method: "signInCode", args: [code] });
       return options.code ?? { ok: true };
     },
+    inviteClaim: async (input) => {
+      calls.push({ method: "inviteClaim", args: [input] });
+      return options.claim ?? { ok: true };
+    },
     ownerClaim: async (input) => {
       calls.push({ method: "ownerClaim", args: [input] });
       return options.claim ?? { ok: true };

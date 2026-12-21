@@ -60,6 +60,7 @@ import { rememberPlace, showWorkspace } from "@/lib/start";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
 import { useWorkspaceAccent } from "@/lib/theme";
 import { watchSheets } from "@/lib/work-area";
+import { TeamChat } from "@/pages/team-chat/TeamChat";
 import { RealtimeProvider } from "@/realtime/context";
 
 /** A live file's own page (`org.$orgId.drive_.$fileId`): `/org/<org>/drive/<file>`. */
@@ -72,13 +73,20 @@ export const Route = createFileRoute("/org/$orgId")({
   beforeLoad: async ({ context, location, params }) => {
     const me = await requireUserIn(context, location.href, params.orgId);
     const membership = membershipIn(me, params.orgId);
+    if (membership?.teamChat) {
+      if (!/^\/org\/[^/]+(?:\/c\/[^/]+)?\/?$/.test(location.pathname))
+        throw redirect({ to: "/org/$orgId", params: { orgId: membership.id }, replace: true });
+      return { me, membership };
+    }
     // Back from its plan (`org.$orgId.onboarding.tsx`, ADR 0079) goes on to the onboarding with what it brings back.
     if (membership && settingUp(membership) && location.pathname !== `/org/${params.orgId}/onboarding`)
       throw redirect({ to: "/onboarding" });
     return { me, membership };
   },
   // The shell's lists start with the page's own reads (`prefetchShell`), not after its code loads.
-  loader: ({ context: { queryClient, api }, params: { orgId } }) => prefetchShell(queryClient, api, orgId),
+  loader: ({ context: { queryClient, api, membership }, params: { orgId } }) => {
+    if (!membership?.teamChat) return prefetchShell(queryClient, api, orgId);
+  },
   component: OrgLayout,
   // Opening the workspace takes a moment (the session check): the sky rises meanwhile.
   pendingComponent: BootSplash,
@@ -101,6 +109,22 @@ function RoutePlaceTracker({ membershipId }: { membershipId: string | undefined 
 }
 
 function OrgLayout() {
+  const { me, membership } = Route.useRouteContext();
+  if (membership?.teamChat)
+    return (
+      <NavDrawerProvider>
+        <TeamChat
+          key={membership.id}
+          org={membership}
+          me={me}
+          generalChannelId={membership.teamChat.generalChannelId}
+        />
+      </NavDrawerProvider>
+    );
+  return <WorkspaceLayout />;
+}
+
+function WorkspaceLayout() {
   const loaded = Route.useRouteContext();
   const { orgId } = Route.useParams();
   // The cached person, so a new logo or workspace name shows at once, not at the next navigation.

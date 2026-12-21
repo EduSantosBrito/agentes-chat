@@ -735,6 +735,12 @@
       "takenLead": "Melde dich mit deinem Konto an."
     }
   },
+  "teamChat": {
+    "join": "Dem Team beitreten",
+    "checkInvite": "Prüfe die E-Mail-Adresse, für die du eingeladen wurdest, oder bitte um einen neuen Link.",
+    "channelName": "Verwende bis zu 60 Kleinbuchstaben, Zahlen, Bindestriche oder Unterstriche.",
+    "inviteHelp": "Du kannst zwei Personen einladen. Teile jeden Link privat. Ein neuer Link für dieselbe E-Mail-Adresse ersetzt den vorherigen."
+  },
   "invite": {
     "invitedYouNoName": "Du wurdest zu {{org}} eingeladen",
     "emailHelp": "Die Einladung gilt nur für diese E-Mail-Adresse.",

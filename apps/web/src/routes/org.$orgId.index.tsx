@@ -15,6 +15,7 @@ import { channelOfPath, isChatPath, landStart, lastPlace, opensWorkspace } from 
  */
 export const Route = createFileRoute("/org/$orgId/")({
   beforeLoad: async ({ context, params, search }) => {
+    if (context.membership?.teamChat) return;
     const home = { to: "/org/$orgId/home" as const, params, search };
     const choice = context.membership?.start;
     // A personal workspace is a conversation first (ADR 0159): with nothing else chosen it opens on one.

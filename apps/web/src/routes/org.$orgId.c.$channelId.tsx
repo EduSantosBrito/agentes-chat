@@ -20,8 +20,9 @@ export const Route = createFileRoute("/org/$orgId/c/$channelId")({
     ...(isPaidReturn(search) ? { paid: true as const } : {}),
   }),
   // What the channel opens with, all at once; a hover on a link starts it too (`defaultPreload: "intent"`).
-  loader: ({ context: { queryClient, api }, params: { orgId, channelId } }) =>
-    prefetchChannel(queryClient, api, orgId, channelId),
+  loader: ({ context: { queryClient, api, membership }, params: { orgId, channelId } }) => {
+    if (!membership?.teamChat) return prefetchChannel(queryClient, api, orgId, channelId);
+  },
   component: function Channel() {
     const { m, adjust } = Route.useSearch();
     return <ChannelPage channelId={Route.useParams().channelId} focusMessageId={m} adjustThreadId={adjust} />;

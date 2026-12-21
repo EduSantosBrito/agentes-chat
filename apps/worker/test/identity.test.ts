@@ -55,7 +55,7 @@ test("desktop discovery, private first account, and the web session share one id
   expect(await repeat.json()).toMatchObject({ organization: { name: "Example" } });
   expect(await (await me()).json()).toMatchObject({
     user: { locale: "pt-BR", localeAuto: false },
-    organizations: [{ name: "Example", role: "owner", onboarding: { generalChannelId: expect.any(String) } }],
+    organizations: [{ name: "Example", role: "owner", teamChat: { generalChannelId: expect.any(String) } }],
   });
   expect((await fetch(new URL("/api/app/organizations/other/settings", local), { headers: { cookie } })).status).toBe(
     404,

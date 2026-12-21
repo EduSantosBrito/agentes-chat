@@ -17,7 +17,7 @@ const meta = {
     covers: {
       route: "/org/$orgId/c/$channelId",
       desktop: [
-        "routes/org.$orgId.tsx#OrgLayout",
+        "routes/org.$orgId.tsx#WorkspaceLayout",
         "components/DesktopTitleBar.tsx#DesktopTitleBar",
         "components/DesktopWindowButtons.tsx#DesktopWindowButtons",
         "pages/ChannelPage.tsx#ChannelView",

@@ -1,0 +1,38 @@
+.team-chat {
+  overflow-wrap: anywhere;
+}
+
+.team-chat__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-h-md);
+  padding-inline: var(--space-2);
+}
+
+.team-chat__row > :nth-child(2):not(:last-child),
+.team-chat__row > h2,
+.team-chat .channel__title {
+  flex: 1;
+  min-width: 0;
+}
+
+.team-chat__row > h2 {
+  margin: 0;
+  padding: 0;
+}
+
+.team-chat .channel__title {
+  display: block;
+}
+
+.team-chat__messages {
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+}
+
+.team-chat__center {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-2);
+}
