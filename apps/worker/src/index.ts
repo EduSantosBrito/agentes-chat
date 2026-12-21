@@ -5,7 +5,6 @@ import type {
   Health,
   Instance,
   Me,
-  Member,
   OrgRoles,
   SignInOptions,
   User,
@@ -17,13 +16,14 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type { WorkerEnv } from "../alchemy.run";
 import { authentication } from "./auth";
-import { createWorkspace, settings, summary, workspaceInput, workspaceOf } from "./workspace";
+import { invite } from "./invitations";
+import { createWorkspace, members, settings, summary, type Workspace, workspaceInput, workspaceOf } from "./workspace";
 
-const app = new Hono<{ Bindings: WorkerEnv; Variables: { user: User } }>();
+const app = new Hono<{ Bindings: WorkerEnv; Variables: { user: User; workspace: Workspace } }>();
 const localeInput = z.object({ locale: z.enum(LOCALE_CODES), auto: z.boolean().default(false) });
 const socialProviders = { google: false, github: false, apple: false };
 const version = "0.1.0-edge";
-const emailLookup = z.object({ email: z.email().max(254) });
+const emailLookup = z.object({ email: z.email().max(254).toLowerCase() });
 
 async function waitingForOwner(env: WorkerEnv) {
   return (await env.DB.prepare('SELECT 1 FROM "user" LIMIT 1').first()) === null;
@@ -106,8 +106,10 @@ app.post("/api/app/sign-in-options", async (c) => {
   return c.json({ account, password: account, providers: [], canSignUp: false } satisfies SignInOptions);
 });
 
-app.on("POST", ["/api/auth/owner-claim", "/api/auth/sign-out", "/api/auth/sign-in/email"], (c) =>
-  authentication(c.env).handler(c.req.raw),
+app.on(
+  "POST",
+  ["/api/auth/owner-claim", "/api/auth/invite-claim", "/api/auth/sign-out", "/api/auth/sign-in/email"],
+  (c) => authentication(c.env).handler(c.req.raw),
 );
 
 app.get("/api/app/device-accounts", async (c) => {
@@ -145,6 +147,9 @@ app.post("/api/app/organizations", async (c) => {
   const input = workspaceInput.safeParse(await c.req.json().catch(() => null));
   if (!input.success) return c.json(failure(c.req.path, "org.invalid", "Invalid workspace"), 400);
   const user = c.get("user");
+  const existing = await workspaceOf(c.env.DB, user.id);
+  if (existing?.role === "member")
+    return c.json(failure(c.req.path, "org.forbidden", "Only the owner can create a workspace"), 403);
   const { saved, created } = await createWorkspace(c.env.DB, user.id, input.data);
   const organization = summary(saved);
   return c.json(
@@ -159,26 +164,31 @@ app.post("/api/app/organizations", async (c) => {
 
 app.get("/api/app/connectors/catalog", (c) => c.json({ connectors: [], builtinScopes: [] } satisfies ConnectorCatalog));
 
-app.get("/api/app/organizations/:id/:part", async (c) => {
-  const user = c.get("user");
-  const org = await workspaceOf(c.env.DB, user.id);
+app.use("/api/app/organizations/:id/*", async (c, next) => {
+  const org = await workspaceOf(c.env.DB, c.get("user").id);
   if (!org || org.id !== c.req.param("id")) return c.notFound();
+  c.set("workspace", org);
+  await next();
+});
+
+app.post("/api/app/organizations/:id/invitations", async (c) => {
+  const org = c.get("workspace");
+  if (org.role !== "owner")
+    return c.json(failure(c.req.path, "invite.forbidden", "Only the owner can invite people"), 403);
+  const input = emailLookup.safeParse(await c.req.json().catch(() => null));
+  if (!input.success) return c.json(failure(c.req.path, "email.invalid", "Invalid email"), 400);
+  const invitation = await invite(c.env, org.id, input.data.email);
+  if (!invitation) return c.json(failure(c.req.path, "invite.unavailable", "Already a member or no free seats"), 409);
+  return c.json(invitation, 201);
+});
+
+app.get("/api/app/organizations/:id/:part", async (c) => {
+  const org = c.get("workspace");
   switch (c.req.param("part")) {
     case "settings":
       return c.json(settings(org));
-    case "members": {
-      const owner: Member = {
-        userId: user.id,
-        name: user.name,
-        email: user.email,
-        image: user.image,
-        role: "owner",
-        joinedAt: org.createdAt,
-        handle: "owner",
-        timezone: org.memberTimezone,
-      };
-      return c.json({ members: [owner] });
-    }
+    case "members":
+      return c.json({ members: await members(c.env.DB, org.id) });
     case "roles":
       return c.json({ roles: [], areas: [], colors: [], icons: [] } satisfies OrgRoles);
     case "former-agents":
