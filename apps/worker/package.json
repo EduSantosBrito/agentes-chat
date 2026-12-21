@@ -1,0 +1,27 @@
+{
+  "name": "@agenteschat/worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "dev": "alchemy dev"
+  },
+  "dependencies": {
+    "@agenteschat/client": "workspace:*",
+    "@agenteschat/i18n": "workspace:*",
+    "better-auth": "^1.7.7",
+    "hono": "^4.13.23",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@alchemy.run/infisical": "2.0.0-beta.88",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "@effect/platform-bun": "~4.2.0",
+    "@effect/platform-node": "~4.2.0",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "~4.2.0",
+    "miniflare": "5.20261217.0"
+  },
+  "license": "AGPL-3.0-only"
+}

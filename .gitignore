@@ -1,6 +1,7 @@
 node_modules
 dist/
 .data/
+.alchemy/
 apps/web/public/downloads/agentes-chat-chromium.zip
 .env
 .env.*
