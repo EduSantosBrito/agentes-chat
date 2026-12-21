@@ -3,7 +3,7 @@ import type { WorkerEnv } from "../alchemy.run";
 
 type Database = WorkerEnv["DB"];
 type Channel = { id: string; name: string };
-type Message = {
+export type Message = {
   id: string;
   seq: number;
   channelId: string;
@@ -12,8 +12,14 @@ type Message = {
   createdAt: string;
 };
 
-const pageSize = 50;
-const columns = "id, seq, channel_id AS channelId, user_id AS userId, text, created_at AS createdAt";
+type HistoryRow = Message & { agentName: string | null } & (
+    | { fileId: null; fileName: null; fileSize: null }
+    | { fileId: string; fileName: string; fileSize: number }
+  );
+
+export const pageSize = 50;
+export const messageColumns =
+  "messages.id, seq, channel_id AS channelId, user_id AS userId, text, created_at AS createdAt";
 
 export const channelInput = z.strictObject({
   name: z
@@ -63,11 +69,21 @@ export async function hasChannel(db: Database, orgId: string, channelId: string)
 
 export async function history(db: Database, orgId: string, channelId: string, before = Number.MAX_SAFE_INTEGER) {
   const { results } = await db
-    .prepare(`SELECT ${columns} FROM messages
-    WHERE org_id = ? AND channel_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?`)
+    .prepare(`SELECT ${messageColumns}, agent_name AS agentName,
+      files.id AS fileId, files.name AS fileName, files.size AS fileSize
+    FROM messages LEFT JOIN files ON files.org_id = messages.org_id AND files.id = messages.file_id
+    WHERE messages.org_id = ? AND channel_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?`)
     .bind(orgId, channelId, before, pageSize + 1)
-    .all<Message>();
-  return { messages: results.slice(0, pageSize).reverse(), hasMore: results.length > pageSize };
+    .all<HistoryRow>();
+  const messages = results
+    .slice(0, pageSize)
+    .reverse()
+    .map(({ agentName, fileId, fileName, fileSize, ...message }) => ({
+      ...message,
+      ...(agentName === null ? {} : { agentName }),
+      ...(fileId === null ? {} : { attachment: { id: fileId, name: fileName, size: fileSize } }),
+    }));
+  return { messages, hasMore: results.length > pageSize };
 }
 
 export async function send(
@@ -79,13 +95,14 @@ export async function send(
 ) {
   const inserted = await db
     .prepare(`INSERT INTO messages (id, org_id, channel_id, user_id, text, created_at)
-    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(org_id, id) DO NOTHING RETURNING ${columns}`)
+    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(org_id, id) DO NOTHING RETURNING ${messageColumns}`)
     .bind(input.id, orgId, channelId, userId, input.text, new Date().toISOString())
     .first<Message>();
   if (inserted) return { message: inserted, created: true };
   const existing = await db
-    .prepare(`SELECT ${columns} FROM messages
-    WHERE org_id = ? AND id = ? AND channel_id = ? AND user_id = ? AND text = ?`)
+    .prepare(`SELECT ${messageColumns} FROM messages
+    WHERE org_id = ? AND id = ? AND channel_id = ? AND user_id = ? AND text = ?
+      AND agent_name IS NULL AND file_id IS NULL`)
     .bind(orgId, input.id, channelId, userId, input.text)
     .first<Message>();
   return existing ? { message: existing, created: false } : null;

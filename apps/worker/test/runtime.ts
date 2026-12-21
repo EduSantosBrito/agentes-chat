@@ -23,7 +23,15 @@ export async function migrate(from: number, through = Infinity) {
   }
 }
 
-export function setup(through?: number) {
+export function setup(
+  through?: number,
+  boat?: {
+    key?: string;
+    enabled: boolean;
+    network?: "standard" | "deny";
+    outbound: (request: import("miniflare").Request) => Promise<import("miniflare").Response>;
+  },
+) {
   beforeAll(async () => {
     const bundle = await Bun.build({
       entrypoints: [`${import.meta.dir}/../src/index.ts`],
@@ -37,6 +45,7 @@ export function setup(through?: number) {
       cf: false,
       workers: [
         {
+          dev: boat ? { outboundService: { type: "fetcher", handler: boat.outbound } } : {},
           config: {
             name: "chat",
             compatibilityDate: "2026-10-01",
@@ -49,6 +58,11 @@ export function setup(through?: number) {
             env: {
               LIVE: { type: "durable-object", worker: "chat", exportName: "TeamLive" },
               DB: { type: "d1", id: "test" },
+              FILES: { type: "r2", name: "test" },
+              SOURCE_URL: { type: "text", value: "https://example.com/source" },
+              BOAT_ENABLED: { type: "text", value: boat?.enabled ? "true" : "false" },
+              BOAT_NETWORK: { type: "text", value: boat?.network ?? "deny" },
+              ...(boat?.key ? { BOAT_API_KEY: { type: "text" as const, value: boat.key } } : {}),
               PUBLIC_URL: { type: "text", value: origin },
               AGENTES_SECRET: { type: "text", value: randomBytes(48).toString("hex") },
               OWNER_CLAIM_SHA256: { type: "text", value: createHash("sha256").update(token).digest("hex") },
