@@ -8,6 +8,7 @@
     "includes": [
       "**",
       "!**/node_modules",
+      "!apps/worker/.alchemy",
       "!**/dist",
       "!**/migrations/meta",
       "!scripts/fonts/fonts.lock.json",
