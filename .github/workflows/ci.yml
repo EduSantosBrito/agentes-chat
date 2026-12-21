@@ -69,6 +69,7 @@ jobs:
       code: ${{ steps.groups.outputs.code }}
       shared: ${{ steps.groups.outputs.shared }}
       backend: ${{ steps.groups.outputs.backend }}
+      worker: ${{ steps.groups.outputs.worker }}
       web: ${{ steps.groups.outputs.web }}
       mobile: ${{ steps.groups.outputs.mobile }}
       desktop: ${{ steps.groups.outputs.desktop }}
@@ -103,8 +104,9 @@ jobs:
               - ".github/workflows/ci.yml"
             backend:
               - "apps/server/**"
-              - "apps/worker/**"
               - "install.sh"
+            worker:
+              - "apps/worker/**"
             # The layout check runs in the web tests' job, so a change to its rules alone must run that job too.
             web:
               - "apps/web/**"
@@ -131,7 +133,7 @@ jobs:
           CHANGES: ${{ steps.filter.outputs.changes || '[]' }}
         run: |
           changed() { [ "$ALL" = true ] || { [ "$CODE" = true ] && jq -e --arg g "$1" 'any(.[]; . == $g)' <<<"$CHANGES" >/dev/null; }; }
-          for g in code shared backend web mobile desktop catalog docker; do
+          for g in code shared backend worker web mobile desktop catalog docker; do
             if changed "$g"; then echo "$g=true"; else echo "$g=false"; fi >> "$GITHUB_OUTPUT"
           done
           if changed shared || changed backend || changed web || changed docker; then echo image=true; else echo image=false; fi >> "$GITHUB_OUTPUT"
@@ -369,7 +371,7 @@ jobs:
   test-backend:
     name: Test (backend ${{ matrix.shard }}/5)
     needs: changes
-    if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.backend == 'true'
+    if: needs.changes.outputs.shared == 'true' || needs.changes.outputs.backend == 'true' || needs.changes.outputs.worker == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
