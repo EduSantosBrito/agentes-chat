@@ -4,5 +4,5 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["bun", "@cloudflare/workers-types"]
   },
-  "include": ["src", "test", "alchemy.run.ts"]
+  "include": ["src", "test", "scripts", "alchemy.run.ts"]
 }

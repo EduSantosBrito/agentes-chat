@@ -5,9 +5,10 @@ metadata:
 
 # Open the Worker in the browser or desktop app
 
-This preview supports one owner and two invited members. Everyone can create channels and send text.
-Agents and attachments are not available. Use a local database, not production data.
-Existing preview workspaces keep their owner and open in the general channel.
+Use this Cloudflare target for **one private team of three**, including its owner. The desktop app and
+responsive web client use the same site. The PostgreSQL server and its installers are separate targets.
+For production, start with the [release checklist](DEPLOY.md). For local development, follow these steps
+with disposable data. Existing local workspaces keep their owner and open in the general channel.
 
 1. From the repository root, build the shared web client.
 
@@ -47,11 +48,29 @@ Existing preview workspaces keep their owner and open in the general channel.
    It should appear without reloading. Close one tab, send another message and reopen the channel URL.
    The missed message should appear in the history.
 
-## Production configuration
+## Work together
 
-Do not deploy this preview for team use. Budget for Workers Paid. Local password hashing tests do not
-establish that sign-in fits the Free plan CPU limit. The `prod` stage requires an explicit HTTPS `PUBLIC_URL`
-and an authenticated Alchemy profile. It reads `AGENTES_SECRET` and `OWNER_CLAIM_SHA256` from the
-Infisical project `agentes-chat`, environment `prod`, folder `/app`. Use separate production values.
-Store only the digest of the random owner token in Infisical. The token belongs in the link fragment.
-Keep the Alchemy state private and backed up. This stack uses local state, not a shared CI backend.
+- Choose **Add** in the composer and confirm a file. Download it from the channel or **Drive**.
+  Everyone on the team can read all channels, files and documents. Each upload is 1 byte to 10 MiB.
+  The workspace accepts up to 10,000 files or 5 GiB. Keep an independent copy. There is no file removal UI.
+- Open **Team documents** to write shared notes. If another member saves first, copy your draft before
+  reloading. The editor keeps the newer revision instead of overwriting it. The team can keep up to
+  100 notes of 4,000 characters each.
+- Under **My agents**, create a private profile. Provide its instructions, optional memory and a request.
+  Check the complete prompt before using it. Nothing reads the channel or the Drive on your behalf.
+  Use your own AI app manually or run the [one-time local runner](RUNNER.md) with an installed Ollama model.
+  Claude and Codex require a manual transfer, not a login on this server. Never paste account credentials.
+  Review the private reply, then approve it to post to the named channel. Messages name the approver.
+- Schedule a daily UTC routine to prepare a private request, not to send it. The production trigger can
+  take up to five minutes. Limits per person: 20 agents, 10 routines, 30 unfinished requests. At capacity,
+  that day's request is skipped. The panel shows up to 50 requests with unfinished ones first.
+- [Remote tasks](BOAT.md) are optional and off by default. They run short, explicitly approved commands
+  in disposable machines. They never run a model on your subscription. The operator must authorize the
+  network mode and budget. Do not put credentials in the command.
+
+## Scope and recovery
+
+This is not a drop-in replacement for the upstream engine. There is no email delivery or password reset,
+account removal UI, provider OAuth, unrestricted agent tool access, or unattended AI execution.
+Use private links and a password manager. Someone with access to the deployment account or backups
+can read private data. Back up before changes. See [production setup and rollback](DEPLOY.md).

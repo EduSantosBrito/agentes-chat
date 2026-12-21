@@ -79,14 +79,19 @@ export async function createWorkspace(db: WorkerEnv["DB"], owner: string, input:
   return { saved, created: Boolean(created?.meta.changes) };
 }
 
-export function summary({ id, name, mode, createdAt, generalChannelId, role }: Workspace): OrgSummary {
+export function summary({ id, name, mode, createdAt, generalChannelId, role }: Workspace, env: WorkerEnv): OrgSummary {
   return {
     id,
     name,
     mode,
     createdAt,
     role,
-    teamChat: { generalChannelId },
+    teamChat: {
+      generalChannelId,
+      sourceUrl: env.SOURCE_URL,
+      boat:
+        env.BOAT_ENABLED === "true" && (role === "owner" || env.BOAT_NETWORK === "deny") ? env.BOAT_NETWORK : undefined,
+    },
   };
 }
 
