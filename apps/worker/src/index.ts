@@ -65,7 +65,8 @@ function failure(path: string, code: string, message: string) {
 }
 
 const limit = bodyLimit({
-  maxSize: 16 * 1024,
+  // A 4,000-character field can occupy 24,000 bytes after JSON escaping.
+  maxSize: 32 * 1024,
   onError: (c) => c.json(failure(c.req.path, "body.too_large", "Request body too large"), 413),
 });
 app.use("/api/*", (c, next) => {
@@ -283,11 +284,13 @@ async function cleanup(env: WorkerEnv, now: number) {
 export default {
   fetch: app.fetch,
   async scheduled(event: ScheduledController, env: WorkerEnv) {
-    await Promise.all([
+    const results = await Promise.allSettled([
       cleanup(env, event.scheduledTime),
       dueRoutines(env, event.scheduledTime),
       sweepFiles(env),
       sweepBoat(env),
     ]);
+    const failures = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
+    if (failures.length) throw new AggregateError(failures, "Scheduled workspace maintenance failed");
   },
 };

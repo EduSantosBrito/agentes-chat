@@ -30,7 +30,9 @@ async function click(el: HTMLElement) {
 const current = () => within(screen().getByRole("dialog"));
 test("a stale save leaves the local draft intact until the user chooses the newer document", async () => {
   let body = "Team";
+  let offline = false;
   await open((url, init) => {
+    if (offline) return Response.json({ error: { code: "unavailable", message: "Retry" } }, { status: 503 });
     if (url.pathname.endsWith("/documents"))
       return Response.json({ documents: [{ id: "1", revision: 1, title: "Agenda", body }] });
     if (init.method === "PUT") {
@@ -44,7 +46,11 @@ test("a stale save leaves the local draft intact until the user chooses the newe
   const text = current().getByDisplayValue("Team");
   fireEvent.change(text, { target: { value: "Private draft" } });
   await click(current().getByRole("button", { name: "Salvar" }));
+  offline = true;
+  await click(current().getByText("Recarregar"));
+  expect(current().getByText(/Não foi possível carregar/)).toBeTruthy();
   expect(current().getByDisplayValue("Private draft")).toBeTruthy();
+  offline = false;
   await click(current().getByText("Recarregar"));
   expect(current().getByDisplayValue("Updated")).toBeTruthy();
 });

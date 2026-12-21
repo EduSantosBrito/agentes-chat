@@ -97,7 +97,9 @@ export function Documents({ orgId, close }: { orgId: string; close: () => void }
                 (save.error instanceof ApiError && save.error.code === "document.conflict" ? (
                   <>
                     <Alert>{t("teamChat.conflict")}</Alert>
+                    {list.isError && <Alert>{t("common.loadFailed")}</Alert>}
                     <Button
+                      loading={list.isFetching}
                       onClick={async () => {
                         const fresh = await list.refetch();
                         if (fresh.isError) return;
