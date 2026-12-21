@@ -37,7 +37,7 @@ test("the owner reserves two seats with expiring, email-bound, single-use links"
 
   expect(await (await get("/api/app/me", member)).json()).toMatchObject({
     user: { email: first },
-    organizations: [{ id: organization.id, role: "member" }],
+    organizations: [{ id: organization.id, role: "member", teamChat: { generalChannelId: expect.any(String) } }],
   });
   expect((await post("/api/app/organizations", { name: "Second" }, { cookie: member })).status).toBe(403);
   expect((await post(`${base}/invitations`, { email: "four@example.com" }, { cookie: member })).status).toBe(403);

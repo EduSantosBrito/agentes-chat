@@ -799,6 +799,13 @@ export const en = {
       takenLead: "Sign in with your account.",
     },
   },
+  teamChat: {
+    join: "Join the team",
+    checkInvite: "Check the email address you were invited with or ask for a new link.",
+    channelName: "Use up to 60 lowercase letters, numbers, hyphens or underscores.",
+    inviteHelp:
+      "You can invite two people. Share each link privately. A new link for the same email replaces the previous one.",
+  },
   invite: {
     invitedYouNoName: "You were invited to {{org}}",
     emailHelp: "The invitation is only valid for this email.",

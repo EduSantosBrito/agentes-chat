@@ -719,6 +719,12 @@
       "takenLead": "请用你的账号登录。"
     }
   },
+  "teamChat": {
+    "join": "加入团队",
+    "checkInvite": "请核对受邀的电子邮箱地址，或索取新链接。",
+    "channelName": "最多可输入 60 个字符，包括小写字母、数字、连字符或下划线。",
+    "inviteHelp": "你可以邀请两个人。请单独私发每个链接。为同一邮箱创建新链接后，旧链接将失效。"
+  },
   "invite": {
     "invitedYouNoName": "你受邀加入 {{org}}",
     "emailHelp": "此邀请仅对这个邮箱有效。",

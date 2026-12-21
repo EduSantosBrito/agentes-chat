@@ -601,6 +601,7 @@ export interface OrgStanding {
 
 export interface OrgSummary {
   id: string;
+  teamChat?: { generalChannelId: string };
   name: string;
   role: Role;
   /**

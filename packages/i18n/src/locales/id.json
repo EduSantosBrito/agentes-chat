@@ -719,6 +719,12 @@
       "takenLead": "Masuk dengan akunmu."
     }
   },
+  "teamChat": {
+    "join": "Gabung ke tim",
+    "checkInvite": "Periksa alamat email yang digunakan untuk mengundang Anda atau minta tautan baru.",
+    "channelName": "Gunakan maksimal 60 huruf kecil, angka, tanda hubung, atau garis bawah.",
+    "inviteHelp": "Anda dapat mengundang dua orang. Bagikan setiap tautan secara pribadi. Tautan baru untuk email yang sama menggantikan tautan sebelumnya."
+  },
   "invite": {
     "invitedYouNoName": "Kamu diundang ke {{org}}",
     "emailHelp": "Undangan ini hanya berlaku untuk email ini.",

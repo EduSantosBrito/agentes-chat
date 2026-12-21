@@ -86,7 +86,7 @@ export function summary({ id, name, mode, createdAt, generalChannelId, role }: W
     mode,
     createdAt,
     role,
-    ...(role === "owner" ? { onboarding: { step: "workspace" as const, generalChannelId } } : {}),
+    teamChat: { generalChannelId },
   };
 }
 

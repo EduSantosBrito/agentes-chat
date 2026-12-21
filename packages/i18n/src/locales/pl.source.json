@@ -1757,6 +1757,18 @@
   "auth.owner.takenLead": {
     "value": "Sign in with your account."
   },
+  "teamChat.join": {
+    "value": "Join the team"
+  },
+  "teamChat.checkInvite": {
+    "value": "Check the email address you were invited with or ask for a new link."
+  },
+  "teamChat.channelName": {
+    "value": "Use up to 60 lowercase letters, numbers, hyphens or underscores."
+  },
+  "teamChat.inviteHelp": {
+    "value": "You can invite two people. Share each link privately. A new link for the same email replaces the previous one."
+  },
   "invite.invitedYouNoName": {
     "value": "You were invited to {{org}}"
   },

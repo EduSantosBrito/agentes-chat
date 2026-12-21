@@ -451,6 +451,11 @@ export function OnboardingPage({ returned = null }: { returned?: ConnectReturn |
         memberTimezone: browserTimezone() ?? undefined,
       });
       const id = res.organization.id;
+      if (res.organization.teamChat) {
+        qc.setQueryData(keys.me, res.me);
+        await navigate({ to: "/org/$orgId", params: { orgId: id }, replace: true });
+        return;
+      }
       // The logo needs the workspace: picked on the name step before it existed, sent now. A logo that didn't go up
       // leaves the workspace made, with its letter.
       const logoSent =

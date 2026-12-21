@@ -735,6 +735,12 @@
       "takenLead": "Log in met je account."
     }
   },
+  "teamChat": {
+    "join": "Word lid van het team",
+    "checkInvite": "Controleer het e-mailadres waarvoor je bent uitgenodigd of vraag om een nieuwe link.",
+    "channelName": "Gebruik maximaal 60 kleine letters, cijfers, koppeltekens of underscores.",
+    "inviteHelp": "Je kunt twee mensen uitnodigen. Deel elke link privé. Een nieuwe link voor hetzelfde e-mailadres vervangt de vorige."
+  },
   "invite": {
     "invitedYouNoName": "Je bent uitgenodigd voor {{org}}",
     "emailHelp": "De uitnodiging geldt alleen voor dit e-mailadres.",
