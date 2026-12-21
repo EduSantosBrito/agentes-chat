@@ -8,7 +8,7 @@ const token = randomBytes(32).toString("base64url");
 export const password = randomBytes(18).toString("base64url");
 export const login = { email: "nilo@example.com", password };
 export const owner = { ...login, name: "Nilo", token };
-let runtime: Miniflare;
+export let runtime: Miniflare;
 export let local: URL;
 
 export function setup() {
@@ -17,7 +17,7 @@ export function setup() {
       entrypoints: [`${import.meta.dir}/../src/index.ts`],
       target: "browser",
       conditions: ["workerd"],
-      external: ["node:*"],
+      external: ["node:*", "cloudflare:workers"],
     });
     const entry = bundle.outputs[0];
     if (!bundle.success || !entry) throw new AggregateError(bundle.logs);
@@ -29,11 +29,13 @@ export function setup() {
             name: "chat",
             compatibilityDate: "2026-10-01",
             compatibilityFlags: ["nodejs_compat"],
+            exports: { TeamLive: { type: "durable-object", storage: "sqlite" } },
             manifest: {
               mainModule: "index.mjs",
               modules: { "index.mjs": { type: "esm", contents: await entry.text() } },
             },
             env: {
+              LIVE: { type: "durable-object", worker: "chat", exportName: "TeamLive" },
               DB: { type: "d1", id: "test" },
               PUBLIC_URL: { type: "text", value: origin },
               AGENTES_SECRET: { type: "text", value: randomBytes(48).toString("hex") },

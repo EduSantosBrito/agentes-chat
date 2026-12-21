@@ -16,8 +16,12 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type { WorkerEnv } from "../alchemy.run";
 import { authentication } from "./auth";
+import { channelInput, channels, createChannel, cursor, hasChannel, history, messageInput, send } from "./chat";
 import { invite } from "./invitations";
+import { connectLive, notifyTeam } from "./live";
 import { createWorkspace, members, settings, summary, type Workspace, workspaceInput, workspaceOf } from "./workspace";
+
+export { TeamLive } from "./live";
 
 const app = new Hono<{ Bindings: WorkerEnv; Variables: { user: User; workspace: Workspace } }>();
 const localeInput = z.object({ locale: z.enum(LOCALE_CODES), auto: z.boolean().default(false) });
@@ -67,7 +71,7 @@ app.use("/api/*", async (c, next) => {
     return c.json(failure(c.req.path, "origin.refused", "Cross-origin request refused"), 403);
   }
   await next();
-  c.header("Cache-Control", "no-store");
+  if (c.res.status !== 101) c.header("Cache-Control", "no-store");
 });
 
 app.get("/api/health", (c) => c.json({ status: "ok", version, edition: "selfhost" } satisfies Health));
@@ -109,7 +113,7 @@ app.post("/api/app/sign-in-options", async (c) => {
 app.on(
   "POST",
   ["/api/auth/owner-claim", "/api/auth/invite-claim", "/api/auth/sign-out", "/api/auth/sign-in/email"],
-  (c) => authentication(c.env).handler(c.req.raw),
+  (c) => authentication(c.env, c.executionCtx).handler(c.req.raw),
 );
 
 app.get("/api/app/device-accounts", async (c) => {
@@ -171,6 +175,12 @@ app.use("/api/app/organizations/:id/*", async (c, next) => {
   await next();
 });
 
+app.get("/api/app/organizations/:id/live", async (c) => {
+  if (c.req.header("origin") !== c.env.PUBLIC_URL)
+    return c.json(failure(c.req.path, "origin.refused", "Cross-origin request refused"), 403);
+  return connectLive(c.env, c.get("workspace").id, c.req.raw);
+});
+
 app.post("/api/app/organizations/:id/invitations", async (c) => {
   const org = c.get("workspace");
   if (org.role !== "owner")
@@ -180,6 +190,43 @@ app.post("/api/app/organizations/:id/invitations", async (c) => {
   const invitation = await invite(c.env, org.id, input.data.email);
   if (!invitation) return c.json(failure(c.req.path, "invite.unavailable", "Already a member or no free seats"), 409);
   return c.json(invitation, 201);
+});
+
+app.get("/api/app/organizations/:id/channels", async (c) =>
+  c.json({ channels: await channels(c.env.DB, c.get("workspace").id) }),
+);
+
+app.post("/api/app/organizations/:id/channels", async (c) => {
+  const orgId = c.get("workspace").id;
+  const input = channelInput.safeParse(await c.req.json().catch(() => null));
+  if (!input.success) return c.json(failure(c.req.path, "channel.invalid", "Invalid channel name"), 400);
+  const channel = await createChannel(c.env.DB, orgId, input.data.name);
+  if (!channel) return c.json(failure(c.req.path, "channel.exists", "Channel already exists"), 409);
+  c.executionCtx.waitUntil(notifyTeam(c.env, orgId));
+  return c.json({ channel }, 201);
+});
+
+const messagesPath = "/api/app/organizations/:id/channels/:channelId/messages";
+
+app.use(messagesPath, async (c, next) => {
+  if (!(await hasChannel(c.env.DB, c.get("workspace").id, c.req.param("channelId")))) return c.notFound();
+  await next();
+});
+
+app.get(messagesPath, async (c) => {
+  const before = cursor.safeParse(c.req.query("before"));
+  if (!before.success) return c.json(failure(c.req.path, "cursor.invalid", "Invalid message cursor"), 400);
+  return c.json(await history(c.env.DB, c.get("workspace").id, c.req.param("channelId"), before.data));
+});
+
+app.post(messagesPath, async (c) => {
+  const input = messageInput.safeParse(await c.req.json().catch(() => null));
+  if (!input.success) return c.json(failure(c.req.path, "message.invalid", "Invalid message"), 400);
+  const orgId = c.get("workspace").id;
+  const saved = await send(c.env.DB, orgId, c.req.param("channelId"), c.get("user").id, input.data);
+  if (!saved) return c.json(failure(c.req.path, "message.conflict", "Message ID already used"), 409);
+  if (saved.created) c.executionCtx.waitUntil(notifyTeam(c.env, orgId));
+  return c.json({ message: saved.message }, saved.created ? 201 : 200);
 });
 
 app.get("/api/app/organizations/:id/:part", async (c) => {
