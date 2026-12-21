@@ -18,7 +18,7 @@ export const Route = createFileRoute("/welcome/$orgId")({
   beforeLoad: async ({ context, location, params }) => {
     const me = await requireUserIn(context, location.href, params.orgId);
     const membership = membershipIn(me, params.orgId);
-    if (!membership) throw redirect({ to: "/org/$orgId", params: { orgId: params.orgId } });
+    if (!membership || membership.teamChat) throw redirect({ to: "/org/$orgId", params: { orgId: params.orgId } });
     if (settingUp(membership)) throw redirect({ to: "/onboarding" });
   },
   component: function Welcome() {

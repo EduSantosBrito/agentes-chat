@@ -17,6 +17,11 @@ const withClaim = () => window.history.replaceState(window.history.state, "", `#
 /** The owner account's form: name, email and a password. */
 export const CreateOwner: StoryObj = screen("/owner", { state: out(), prepare: withClaim });
 
+export const JoinTeam: StoryObj = screen("/owner", {
+  state: out(),
+  prepare: () => window.history.replaceState(window.history.state, "", `#invite=${"i".repeat(32)}`),
+});
+
 export const Filled: StoryObj = screen("/owner", {
   state: out(),
   prepare: withClaim,

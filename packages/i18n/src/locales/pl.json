@@ -767,6 +767,12 @@
       "takenLead": "Zaloguj się na swoje konto."
     }
   },
+  "teamChat": {
+    "join": "Dołącz do zespołu",
+    "checkInvite": "Sprawdź adres e-mail powiązany z zaproszeniem lub poproś o nowy link.",
+    "channelName": "Użyj do 60 małych liter, cyfr, łączników lub podkreśleń.",
+    "inviteHelp": "Możesz zaprosić dwie osoby. Każdy link wyślij prywatnie. Nowy link dla tego samego adresu e-mail zastępuje poprzedni."
+  },
   "invite": {
     "invitedYouNoName": "Masz zaproszenie do {{org}}",
     "emailHelp": "Zaproszenie jest ważne tylko dla tego adresu e-mail.",

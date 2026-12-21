@@ -152,5 +152,6 @@ export function createBetterAuthClient(origin = window.location.origin, language
         )
       )?.signedIn === true,
     ownerClaim: (input) => toResult(client.$fetch("/owner-claim", { method: "POST", body: input })),
+    inviteClaim: (input) => toResult(client.$fetch("/invite-claim", { method: "POST", body: input })),
   };
 }

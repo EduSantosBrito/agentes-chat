@@ -780,6 +780,13 @@ export const ptBR = {
       takenLead: "Entre com a sua conta.",
     },
   },
+  teamChat: {
+    join: "Entre no time",
+    checkInvite: "Confira o e-mail que recebeu o convite ou peça um novo link.",
+    channelName: "Use até 60 letras minúsculas, números, hífens ou sublinhados.",
+    inviteHelp:
+      "Você pode convidar duas pessoas. Envie cada link em particular. Um novo link para o mesmo e-mail substitui o anterior.",
+  },
   invite: {
     invitedYouNoName: "Você foi convidado para a {{org}}",
     emailHelp: "O convite vale só para este e-mail.",

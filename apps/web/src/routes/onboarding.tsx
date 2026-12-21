@@ -1,7 +1,7 @@
 import { meQuery, useMe } from "@agenteschat/client";
 import { type PaidReturn, paidSearch } from "@agenteschat/client/lib/billing";
 import { joinInstead, settingUp } from "@agenteschat/client/lib/guards";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, Navigate, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { requireUser } from "@/app/guards";
 import { ConfirmEmailScreen } from "@/components/ConfirmEmail";
@@ -26,6 +26,8 @@ export const Route = createFileRoute("/onboarding")({
   // deleting the one they started, the onboarding stays.
   beforeLoad: async ({ context, location, search }) => {
     const me = await requireUser(context, location.href);
+    const chat = me.organizations.find((org) => org.teamChat);
+    if (chat) throw redirect({ to: "/org/$orgId", params: { orgId: chat.id }, replace: true });
     const invitation = joinInstead(me);
     if (invitation && !search.resume && !search.delete && !search.paid) {
       throw redirect({ to: "/invite/$token", params: { token: invitation } });
@@ -49,7 +51,8 @@ export const Route = createFileRoute("/onboarding")({
     throw redirect({ to: "/org/$orgId", params: { orgId: resume } });
   },
   component: function Onboarding() {
-    const user = useMe().data?.user;
+    const me = useMe().data;
+    const user = me?.user;
     const search = Route.useSearch();
     // Read once: the address is cleared below, and the agent step keeps what came back.
     const [returned] = useState(() => {
@@ -60,6 +63,9 @@ export const Route = createFileRoute("/onboarding")({
       if (returned) window.history.replaceState(null, "", window.location.pathname);
     }, [returned]);
     useServerLocale(user);
+    // The device may have opened a snapshot from before this workspace had team chat.
+    const chat = me?.organizations.find((org) => org.teamChat);
+    if (chat) return <Navigate to="/org/$orgId" params={{ orgId: chat.id }} replace />;
     // A new account makes its first workspace once its address is confirmed (ADR 0006, addendum 2026-11-22).
     if (user?.emailConfirmation === "required") return <ConfirmEmailScreen email={user.email} />;
     return <OnboardingPage returned={returned} />;

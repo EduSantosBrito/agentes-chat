@@ -735,6 +735,12 @@
       "takenLead": "Hesabınızla giriş yapın."
     }
   },
+  "teamChat": {
+    "join": "Ekibe katıl",
+    "checkInvite": "Davet edildiğin e-posta adresini kontrol et veya yeni bir bağlantı iste.",
+    "channelName": "En fazla 60 küçük harf, rakam, kısa çizgi veya alt çizgi kullan.",
+    "inviteHelp": "İki kişiyi davet edebilirsin. Her bağlantıyı özel olarak paylaş. Aynı e-posta adresi için yeni bir bağlantı oluşturursan önceki bağlantı geçersiz olur."
+  },
   "invite": {
     "invitedYouNoName": "{{org}} çalışma alanına davet edildiniz",
     "emailHelp": "Davet yalnızca bu e-posta için geçerli.",
