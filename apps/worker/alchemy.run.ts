@@ -1,10 +1,8 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import * as Infisical from "@alchemy.run/infisical";
 import * as Alchemy from "alchemy";
 import { passphraseEncryption } from "alchemy/State/PassphraseEncryption";
 import { ConfigProvider, Effect, Layer } from "effect";
 import {
-  boatEnabled,
   checkout,
   deployment,
   productionConfig,
@@ -15,27 +13,8 @@ import {
 } from "./src/deployment";
 import type { TeamLive } from "./src/live";
 
-function vault(path: string) {
-  const secrets = Infisical.Secrets({
-    project: "agentes-chat",
-    environment: "prod",
-    path,
-    includeImports: false,
-    recursive: false,
-  });
-  return ConfigProvider.ConfigProvider.pipe(Effect.provide(secrets.layer));
-}
-
 const production = ConfigProvider.layer(
-  Effect.gen(function* () {
-    const shell = ConfigProvider.fromEnv({ preserveEmptyStrings: true });
-    const enabled = yield* boatEnabled.pipe(Effect.provideService(ConfigProvider.ConfigProvider, shell));
-    return productionConfig({
-      shell,
-      app: yield* vault("/app"),
-      boat: enabled === "true" ? yield* vault("/app/boat") : undefined,
-    });
-  }),
+  Effect.suspend(() => productionConfig(ConfigProvider.fromEnv({ preserveEmptyStrings: true }))),
 );
 
 const state = Layer.unwrap(

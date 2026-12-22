@@ -11,6 +11,7 @@ const auth = {
   ALCHEMY_STATE_PASSPHRASE: "c".repeat(48),
 };
 const source = (env: Record<string, string>) => ConfigProvider.fromEnv({ env, preserveEmptyStrings: true });
+const production = (env: Record<string, string>) => Effect.runSync(productionConfig(source(env)));
 
 function run<A, E>(effect: Effect.Effect<A, E>, provider: ConfigProvider.ConfigProvider) {
   return Effect.runSync(effect.pipe(Effect.provideService(ConfigProvider.ConfigProvider, provider)));
@@ -59,32 +60,51 @@ test("local development listens on the advertised port and cannot use production
   expect(() => run(deployment({ ...prod, stage: "dev" }), source({ PUBLIC_URL: url }))).toThrow("stage");
 });
 
-test("a missing Infisical secret fails closed even when the shell supplies valid application and state keys", () => {
-  const shell = source({ ...auth, PUBLIC_URL: url, BOAT_API_KEY: "shell" });
-  const missing = productionConfig({ shell, app: source({}) });
-  expect(() => run(workerSecrets("false"), missing)).toThrow("AGENTES_SECRET");
-  expect(() => run(statePassphrase, missing)).toThrow("ALCHEMY_STATE_PASSPHRASE");
-  const configured = productionConfig({
-    shell,
-    app: source({ ...auth, AGENTES_SECRET: "d".repeat(48), BOAT_API_KEY: "wrong-folder" }),
-  });
-  expect(Redacted.value(run(workerSecrets("false"), configured).AGENTES_SECRET)).toBe("d".repeat(48));
-  expect(() => run(workerSecrets("true"), configured)).toThrow("BOAT_API_KEY");
+test("production stops when a secret is missing, empty, or malformed, without printing the input", () => {
+  for (const name of ["AGENTES_SECRET", "OWNER_CLAIM_SHA256", "OWNER_EMAIL", "ALCHEMY_STATE_PASSPHRASE"] as const) {
+    const { [name]: _, ...others } = auth;
+    expect(() => production(others)).toThrow(name);
+    // GitHub passes a missing secret as an empty value.
+    expect(() => production({ ...others, [name]: "" })).toThrow(name);
+    const malformed = () => production({ ...others, [name]: "private-value" });
+    expect(malformed).toThrow(name);
+    expect(malformed).not.toThrow(/private-value/);
+  }
 });
 
-test("only an explicit opt-in binds the Boat secret, and the secret folder cannot enable itself", () => {
-  const app = source({ ...auth, BOAT_ENABLED: "true", PUBLIC_URL: "https://other.example.com" });
-  const boat = source({ BOAT_API_KEY: "vm-service-key" });
-  const config = (env: Record<string, string>) =>
-    productionConfig({ app, boat, shell: source({ PUBLIC_URL: url, ...env }) });
-  for (const provider of [config({}), config({ BOAT_ENABLED: "false" })]) {
+test("the Worker gets only its own three secrets, hidden, and never a deployment credential", () => {
+  const provider = production({
+    ...auth,
+    OWNER_EMAIL: " Ana@Example.com\n",
+    CLOUDFLARE_API_TOKEN: "cloudflare-token",
+    CLOUDFLARE_ACCOUNT_ID: "cloudflare-account",
+    BOAT_API_KEY: "not-enabled",
+  });
+  const { env } = run(deployment(prod), provider);
+  const secrets = run(workerSecrets(env.BOAT_ENABLED), provider);
+  expect(Object.keys(env).sort()).toEqual(["BOAT_ENABLED", "BOAT_NETWORK", "PUBLIC_URL", "SOURCE_URL"]);
+  expect(Object.keys(secrets).sort()).toEqual(["AGENTES_SECRET", "OWNER_CLAIM_SHA256", "OWNER_EMAIL"]);
+  expect(Redacted.value(secrets.AGENTES_SECRET)).toBe(auth.AGENTES_SECRET);
+  expect(Redacted.value(secrets.OWNER_CLAIM_SHA256)).toBe(auth.OWNER_CLAIM_SHA256);
+  expect(Redacted.value(secrets.OWNER_EMAIL)).toBe("ana@example.com");
+  expect(Redacted.value(run(statePassphrase, provider))).toBe(auth.ALCHEMY_STATE_PASSPHRASE);
+  const printed = JSON.stringify(secrets);
+  for (const value of [auth.AGENTES_SECRET, auth.OWNER_CLAIM_SHA256, "ana@example.com"]) {
+    expect(printed).not.toContain(value);
+  }
+});
+
+test("only an explicit opt-in binds the Boat secret", () => {
+  const off: Record<string, string>[] = [{}, { BOAT_ENABLED: "false" }];
+  for (const env of off) {
+    const provider = production({ ...auth, ...env, BOAT_API_KEY: "vm-service-key" });
     const options = run(deployment(prod), provider);
-    expect(options.env.PUBLIC_URL).toBe(url);
     expect(options.env.BOAT_ENABLED).toBe("false");
     expect(run(workerSecrets(options.env.BOAT_ENABLED), provider)).not.toHaveProperty("BOAT_API_KEY");
   }
-  expect(() => run(deployment(prod), config({ BOAT_ENABLED: "yes" }))).toThrow("BOAT_ENABLED");
-  const provider = config({ BOAT_ENABLED: "true" });
+  expect(() => production({ ...auth, BOAT_ENABLED: "yes" })).toThrow("BOAT_ENABLED");
+  expect(() => production({ ...auth, BOAT_ENABLED: "true" })).toThrow("BOAT_API_KEY");
+  const provider = production({ ...auth, BOAT_ENABLED: "true", BOAT_API_KEY: "vm-service-key" });
   const options = run(deployment(prod), provider);
   expect(options.env.BOAT_ENABLED).toBe("true");
   const secrets = run(workerSecrets(options.env.BOAT_ENABLED), provider);
@@ -93,9 +113,7 @@ test("only an explicit opt-in binds the Boat secret, and the secret folder canno
 });
 
 test("standard VM networking requires an explicit deployment setting and cannot enable Boat", () => {
-  const app = source({ ...auth, BOAT_NETWORK: "standard" });
-  const provider = productionConfig({ app, shell: source({ PUBLIC_URL: url, BOAT_ENABLED: "true" }) });
-  expect(run(deployment(prod), provider).env.BOAT_NETWORK).toBe("deny");
+  expect(run(deployment(prod), source({ PUBLIC_URL: url, BOAT_ENABLED: "true" })).env.BOAT_NETWORK).toBe("deny");
   const standard = { PUBLIC_URL: url, BOAT_NETWORK: "standard" };
   const enabled = run(deployment(prod), source({ ...standard, BOAT_ENABLED: "true" }));
   expect(enabled.env.BOAT_NETWORK).toBe("standard");
@@ -103,23 +121,6 @@ test("standard VM networking requires an explicit deployment setting and cannot 
   expect(() => run(deployment(prod), source({ PUBLIC_URL: url, BOAT_ENABLED: "true", BOAT_NETWORK: "auto" }))).toThrow(
     "BOAT_NETWORK",
   );
-});
-
-test("an invalid claim digest fails without printing the input", () => {
-  const invalid = source({ ...auth, OWNER_CLAIM_SHA256: "private-token-instead-of-a-digest" });
-  const load = () => run(workerSecrets("false"), invalid);
-  expect(load).toThrow("OWNER_CLAIM_SHA256");
-  expect(load).not.toThrow(/private-token/);
-});
-
-test("the owner's email comes only from Infisical, normalized and hidden", () => {
-  const { OWNER_EMAIL: _, ...others } = auth;
-  const load = (app: Record<string, string>) =>
-    run(workerSecrets("false"), productionConfig({ shell: source(auth), app: source({ ...others, ...app }) }));
-  expect(() => load({})).toThrow("OWNER_EMAIL");
-  const secrets = load({ OWNER_EMAIL: " Ana@Example.com\n" });
-  expect(Redacted.value(secrets.OWNER_EMAIL)).toBe("ana@example.com");
-  expect(JSON.stringify(secrets)).not.toContain("ana@example.com");
 });
 
 test("an invalid owner email fails without printing the input, in local development too", () => {

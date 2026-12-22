@@ -44,3 +44,10 @@ nothing, so changing the setting is not an ownership transfer. Restoring the own
 
 The Worker does not verify that anyone controls their mailbox. Everyone except the owner joins through the invitations in
 [ADR 0324](0324-worker-team-chat.md).
+
+## Addendum (2026-12-22): where a release reads its secrets
+
+Production releases no longer read Infisical directly. Infisical syncs the application secrets, `OWNER_EMAIL` included, to a
+protected GitHub environment, and Alchemy reads them from the deploy job. Infisical stays the place to edit them, and the
+Worker still receives no Infisical or Cloudflare administration credentials.
+[ADR 0326](0326-worker-release-from-github-actions.md) has the decision.
