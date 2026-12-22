@@ -60,6 +60,7 @@ const failure = async (run: Promise<unknown> = start()): Promise<object> => {
 };
 /** Lets every wait pass at once, and moves the clock by as much. */
 const skipWaits = () => {
+  setSystemTime(new Date("2026-01-01T00:00:00Z"));
   globalThis.setTimeout = ((done: () => void, ms = 0) => {
     setSystemTime(new Date(Date.now() + ms));
     return realTimer(done, 0);
