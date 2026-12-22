@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { Request, Response } from "miniflare";
-import { dedicatedEnvironment, readCodex, startCodex, stopCodex } from "../src/codex-boat";
+import { BoatError, dedicatedEnvironment, readCodex, startCodex, stopCodex } from "../src/codex-boat";
 import { connection, fakeCodex } from "./codex-fixture";
 
 type Json = Record<string, unknown>;
 const realFetch = globalThis.fetch;
+const realTimer = globalThis.setTimeout;
+const realTimeout = AbortSignal.timeout;
 const runId = "8f1c2b7a-3d4e-4f5a-9b0c-1d2e3f4a5b6c";
 let calls: string[];
 let prompts: string[];
@@ -36,6 +38,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   globalThis.fetch = realFetch;
+  globalThis.setTimeout = realTimer;
+  AbortSignal.timeout = realTimeout;
   setSystemTime();
 });
 
@@ -44,10 +48,22 @@ const record = async (id: string) => {
 };
 const begin = async (to = connection, save = record, confirm = async () => {}) =>
   startCodex(to, await dedicatedEnvironment(to), runId, "Say hello", save, confirm);
-const start = async (to = connection) => {
-  const ref = await begin(to);
-  if (ref === "refused") throw new Error("Boat refused the sandbox");
-  return ref;
+const start = (to = connection) => begin(to);
+/** What the failed start tells the log. */
+const failure = async (run: Promise<unknown> = start()): Promise<object> => {
+  const error = await run.then(
+    () => null,
+    (error: unknown) => error,
+  );
+  if (!(error instanceof BoatError)) throw new Error("Expected a Boat error", { cause: error });
+  return { step: error.step, ...error.fault };
+};
+/** Lets every wait pass at once, and moves the clock by as much. */
+const skipWaits = () => {
+  globalThis.setTimeout = ((done: () => void, ms = 0) => {
+    setSystemTime(new Date(Date.now() + ms));
+    return realTimer(done, 0);
+  }) as typeof setTimeout;
 };
 const stop = (sandboxId: string | null, age = 0) =>
   stopCodex(connection, { runId, sandboxId, createdAt: Date.now() - age });
@@ -145,32 +161,105 @@ describe("before the prompt", () => {
   })) {
     test(`refuses a sandbox that ${name}, after recording it for deletion`, async () => {
       change["GET /sandboxes/ID/network"] = inside("network", values);
-      await expect(start()).rejects.toThrow("network isolation");
+      expect(await failure()).toEqual({
+        step: "network",
+        cause: "invalid",
+        httpStatus: 200,
+        fields: [`network.${Object.keys(values)[0]}`],
+      });
       expect(prompts).toEqual([]);
       expect(recorded).toHaveLength(1);
+      expect(calls.filter((call) => call.endsWith("/network"))).toHaveLength(1);
+      expect(await stop(recorded[0] ?? null)).toBe(true);
     });
   }
 
   test("refuses a sandbox whose policy cannot be read", async () => {
     change["GET /sandboxes/ID/network"] = () => new Response("{", { status: 200 });
-    await expect(start()).rejects.toThrow("network isolation");
+    expect(await failure()).toEqual({ step: "network", cause: "unreadable", httpStatus: 200 });
     expect(prompts).toEqual([]);
   });
 
-  test("waits for the policy to be enforced, but not forever", async () => {
-    let polls = 0;
-    const pending = inside("network", { status: "pending" });
-    change["GET /sandboxes/ID/network"] = (healthy) => (polls++ ? healthy : pending(healthy));
+  test.each([
+    ["is pending", { status: "pending" }],
+    ["does not say yet whether the sandbox is bound", { apiBound: null }],
+  ])("waits up to 20 seconds while the policy %s, without asking too often", async (_, waiting) => {
+    skipWaits();
+    const route = "GET /sandboxes/ID/network";
+    const enforcedAfter = (ms: number) => {
+      let first = 0;
+      change[route] = (healthy) => {
+        first ||= Date.now();
+        return Date.now() - first < ms ? inside("network", waiting)(healthy) : healthy;
+      };
+    };
+    enforcedAfter(19_000);
     await start();
-    expect(polls).toBe(2);
     expect(prompts).toHaveLength(1);
 
-    change["GET /sandboxes/ID/network"] = (healthy) => {
-      setSystemTime(new Date(Date.now() + 6000));
-      return pending(healthy);
-    };
-    await expect(start()).rejects.toThrow("network isolation");
+    calls = [];
+    enforcedAfter(60_000);
+    const from = Date.now();
+    expect(await failure()).toEqual({
+      step: "network",
+      cause: "unconfirmed",
+      fields: [`network.${Object.keys(waiting)[0]}`],
+    });
+    expect(Date.now() - from).toBeWithin(19_500, 20_001);
     expect(prompts).toHaveLength(1);
+    expect(calls.filter((call) => call === route).length).toBeLessThanOrEqual(11);
+    expect(await stop(recorded.at(-1) ?? null)).toBe(true);
+  });
+
+  for (const { step, route, forMs, waiting, field } of [
+    {
+      step: "sandbox",
+      route: "GET /sandboxes/ID",
+      forMs: 30_000,
+      waiting: { state: "provisioning" },
+      field: "sandbox.state",
+    },
+    {
+      step: "network",
+      route: "GET /sandboxes/ID/network",
+      forMs: 20_000,
+      waiting: { status: "pending" },
+      field: "network.status",
+    },
+  ])
+    test.each([
+      ["is cut off when the wait ends", true],
+      ["still arrives", false],
+    ])(`sends nothing on a ${step} reply that comes a second after the wait and %s`, async (_, cutOff) => {
+      skipWaits();
+      let timeout = 0;
+      AbortSignal.timeout = (ms) => {
+        timeout = ms;
+        return realTimeout(ms);
+      };
+      let first = 0;
+      change[route] = (healthy) => {
+        first ||= Date.now();
+        if (Date.now() - first < forMs - 2000) return inside(step, waiting)(healthy);
+        const late = first + forMs + 1000 - Date.now();
+        setSystemTime(new Date(Date.now() + (cutOff ? Math.min(timeout, late) : late)));
+        if (cutOff && timeout < late) throw new DOMException("", "TimeoutError");
+        return healthy;
+      };
+      expect(await failure()).toEqual({ step, cause: "unconfirmed", fields: [field] });
+      expect(Date.now() - first).toBe(cutOff ? forMs : forMs + 1000);
+      expect(prompts).toEqual([]);
+      expect(calls.at(-1)).toBe(route);
+    });
+
+  test("stops at once when a pending policy turns out to be unsafe", async () => {
+    skipWaits();
+    let polls = 0;
+    change["GET /sandboxes/ID/network"] = (healthy) =>
+      inside("network", polls++ ? { mode: "open" } : { status: "pending" })(healthy);
+    expect(await failure()).toMatchObject({ step: "network", cause: "invalid", fields: ["network.mode"] });
+    expect(polls).toBe(2);
+    expect(prompts).toEqual([]);
   });
 
   test("asks for the last confirmation once every check has passed, and sends nothing when it throws", async () => {
@@ -197,6 +286,13 @@ describe("before the prompt", () => {
     expect(prompts).toHaveLength(1);
   });
 
+  test("gives up on a sandbox that never gets ready", async () => {
+    skipWaits();
+    change["GET /sandboxes/ID"] = inside("sandbox", { state: "provisioning" });
+    expect(await failure()).toEqual({ step: "sandbox", cause: "unconfirmed", fields: ["sandbox.state"] });
+    expect(prompts).toEqual([]);
+  });
+
   test("sends nothing when the run was withdrawn while its sandbox was created", async () => {
     const withdrawn = begin(connection, async () => {
       throw new Error("withdrawn");
@@ -210,16 +306,22 @@ describe("failures", () => {
   test("tell a refused creation from one that may still have made a sandbox", async () => {
     for (const status of [400, 401, 402, 403, 429]) {
       change["POST /sandboxes"] = () => new Response("{", { status });
-      expect(await begin()).toBe("refused");
+      const error = await begin().catch((error: unknown) => error);
+      expect(error).toMatchObject({
+        refusedSandbox: true,
+        step: "creation",
+        fault: { cause: "status", httpStatus: status },
+      });
     }
     for (const status of [200, 302, 404, 408, 409, 500, 503]) {
       change["POST /sandboxes"] = () => new Response("{", { status });
-      await expect(begin()).rejects.toThrow("Boat did not confirm: sandbox creation");
+      const error = await begin().catch((error: unknown) => error);
+      expect(error).toMatchObject({ refusedSandbox: false, step: "creation", fault: { httpStatus: status } });
     }
     change["POST /sandboxes"] = () => {
       throw new Error("connection lost");
     };
-    await expect(begin()).rejects.toThrow("Boat did not confirm: sandbox creation");
+    await expect(begin()).rejects.toMatchObject({ refusedSandbox: false, fault: { cause: "unreachable" } });
     expect(recorded).toEqual([]);
     expect(prompts).toEqual([]);
   });
@@ -233,6 +335,74 @@ describe("failures", () => {
       expect(String(error)).not.toContain(connection.key);
       expect(calls.filter((call) => call === route)).toHaveLength(1);
     }
+  });
+
+  for (const [route, step] of Object.entries({
+    "GET /environments": "environment",
+    "POST /sandboxes": "creation",
+    "GET /sandboxes/ID": "sandbox",
+    "GET /sandboxes/ID/network": "network",
+    "POST /sandboxes/ID/prompt": "prompt",
+  })) {
+    test(`name the step and the kind of a failed ${step} reply, never its words`, async () => {
+      const secret = `${connection.key} Say hello https://example.com/secret`;
+      const say = (body: unknown, status = 200) => {
+        calls = [];
+        change[route] = () => Response.json(body, { status });
+        return failure();
+      };
+      expect(await say({ message: secret }, 503)).toEqual({ step, cause: "status", httpStatus: 503 });
+      const invalid = await say({ [secret]: secret, ok: secret, type: secret, sandbox: { [secret]: secret } });
+      expect(invalid).toMatchObject({ step, cause: "invalid", httpStatus: 200 });
+      expect(JSON.stringify(invalid)).not.toMatch(/credential|hello|example/);
+      expect(await say([secret])).toEqual({ step, cause: "invalid", httpStatus: 200, fields: ["other"] });
+
+      for (const [error, cause] of [
+        [new DOMException(secret, "TimeoutError"), "timeout"],
+        [new TypeError(secret), "unreachable"],
+      ] as const) {
+        change[route] = () => {
+          throw error;
+        };
+        const thrown = await start().catch((error: unknown) => error);
+        expect(thrown).toMatchObject({ step, fault: { cause } });
+        expect(String(thrown)).not.toContain("hello");
+        expect(calls.filter((call) => call === route)).not.toHaveLength(0);
+      }
+    });
+  }
+
+  test("name every field that is wrong, and only those", async () => {
+    change["GET /environments"] = environment({
+      safeForThirdParties: false,
+      envContents: "TOKEN=example",
+      network: { mode: "open", inbound: "boat-only", inboundAllow: ["192.0.43.7"] },
+    });
+    expect(await failure()).toEqual({
+      step: "environment",
+      cause: "invalid",
+      httpStatus: 200,
+      fields: [
+        "environments.safeForThirdParties",
+        "environments.envContents",
+        "environments.network.mode",
+        "environments.network.inboundAllow",
+      ],
+    });
+    change = { "GET /sandboxes/ID": inside("sandbox", { holdsCreatorLogins: undefined, environmentVersion: 4 }) };
+    expect(await failure()).toEqual({
+      step: "sandbox",
+      cause: "invalid",
+      httpStatus: 200,
+      fields: ["sandbox.environmentVersion", "sandbox.holdsCreatorLogins"],
+    });
+    change = { "POST /sandboxes/ID/prompt": inside("promptRun", { conversationId: runId }) };
+    expect(await failure()).toEqual({
+      step: "prompt",
+      cause: "invalid",
+      httpStatus: 202,
+      fields: ["promptRun.conversationId"],
+    });
   });
 
   test("cover redirects, broken JSON and oversized replies", async () => {

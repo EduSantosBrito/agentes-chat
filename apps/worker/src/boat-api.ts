@@ -32,7 +32,7 @@ const ephemeral = z.object({
     holdsCreatorLogins: z.literal(false).optional(),
   }),
 });
-const policy = z.object({
+export const policy = z.object({
   ok: z.literal(true),
   type: z.literal("network.info"),
   network: z.object({

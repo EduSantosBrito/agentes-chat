@@ -40,13 +40,13 @@ The Worker cannot check these points, so the owner does:
 
 ## Know what the key can do
 
-The existing service key works as it is. If it is unrestricted, it gives access to far more than this chat needs.
+You can reuse the existing service key. If it is unrestricted, it gives access to far more than this chat needs.
 The Worker calls only fixed Boat addresses, but **anyone who obtains the key can act on the whole Boat account**.
 That includes anyone who can change what the production release runs.
 
 We recommend a [restricted key](https://docs.boat.dev/api-keys/scopes), but chat does not require one. Limit it to the pinned
 environment, set an expiry date, and select only `sandbox.create`, `sandbox.read`, `sandbox.delete-own`, `agent.prompt`, and
-`environment.read`. A key with these limits cannot run remote tasks. No one has tested these actions with a real account.
+`environment.read`. A key with these limits cannot run remote tasks. No one has confirmed that these actions are enough.
 
 To turn chat on, [sync the key to production and deploy](DEPLOY.md#turn-on-codex-chat).
 
@@ -65,12 +65,15 @@ To turn chat on, [sync the key to production and deploy](DEPLOY.md#turn-on-codex
 
 The agent never answers a message that does not mention it, and its replies never start another one.
 You can have one request active at a time and 30 per UTC day. A request fails if no answer arrives within 100 seconds,
-and the VM's start counts toward that time.
+and the VM's start counts toward that time. The Worker starts neither a VM nor a prompt in the last 15 seconds.
 
 ## Run the first test
 
-**No one has tested this path with a real Boat account yet.** After the first deployment with the key, the owner runs this test.
-It starts three VMs and uses the owner's ChatGPT limits.
+The Worker waits up to 20 seconds for Boat to enforce the VM's network policy. A VM starting does not prove that
+Codex received a prompt, and a missing receipt does not prove that it didn't.
+
+The full test starts three VMs and uses the owner's ChatGPT limits.
+If a step fails, stop and [read the log](#find-out-why-a-request-failed) before you send another request.
 
 1. Open **My agents** and create an agent with the instruction `Answer in one short sentence.`
 2. Select **Chat**, then **Allow and start chat**. Send `Pick a color.` and wait for the reply.
@@ -81,15 +84,44 @@ It starts three VMs and uses the owner's ChatGPT limits.
 6. As another member, open the channel and read the reply. Send a message with the same handle. It posts, and no reply starts.
 7. In Boat, confirm that no VM from this test remains.
 
-If a request fails, find `agent_chat.failed` in the Worker's logs in Cloudflare. Boat's public docs do not settle these points:
+## Find out why a request failed
 
-- **`start`.** The Worker requires `holdsCreatorLogins: false`. Boat does not say what a VM with proxied sign-ins reports.
-  A wrong setting in the environment gives the same reason.
-- **`read`.** Boat does not say which key action allows reading a prompt's status and events. A restricted key may lack one.
-- **`timeout`.** The Worker turns monitoring off. Boat does not say whether the agent's reply still appears in the events.
+Find `agent_chat.failed` in the Worker's logs in Cloudflare and read its `reason`. For `start`, `stage` names the failed step:
 
-Do not fix a failure with an open network or real credentials in the VM. [Turn chat off](DEPLOY.md#turn-on-codex-chat) and
-report the reason.
+| `stage` | What to check | Prompt sent? |
+| --- | --- | --- |
+| `environment` | The pinned environment against [the required settings](#check-the-boat-account), and the key's access to it | No |
+| `creation` | The key, the plan, and the wallet. A VM may still exist | No |
+| `sandbox` | Whether the VM got ready, and the settings named in `fields` | No |
+| `network` | Whether Boat enforced the closed policy in time, and the settings named in `fields` | No |
+| `revalidation` | Whether the owner still has access, the agent or link still exists, and enough time remains | No |
+| `prompt` | Boat's reply to the prompt | **Possibly** |
+
+`cause` tells what went wrong in that step:
+
+- **`status`.** Boat did not return a success status. `httpStatus` has the code.
+- **`timeout` or `unreachable`.** Boat did not answer in time, or the connection failed.
+- **`unreadable` or `invalid`.** The Worker could not read the reply, or a value in it was missing or not allowed.
+- **`unconfirmed`.** The VM or its network policy was still not ready when the wait ended.
+- **`withdrawn` or `late`.** The owner, agent or link no longer qualified, or the request had 15 seconds or less left.
+- **`internal`.** The Worker or its database failed, not Boat. `stage` can be missing.
+
+`fields` lists the names of the settings or reply fields that failed, and `other` stands for a name that the Worker does not know.
+The log never contains their values, the prompt, or Boat's own words.
+
+**At `prompt`, or when `reason` is `interrupted`, the prompt may already be running and can use the owner's limits.** The Worker has
+no receipt, so it cannot read the answer. It never sends the prompt again, and it deletes the VM.
+
+Boat's public docs do not settle these points:
+
+- **`sandbox.holdsCreatorLogins` in `fields`.** The Worker requires `false`. Boat does not say what a VM with proxied sign-ins
+  reports.
+- **Reason `read`.** Boat does not say which key action allows reading a prompt's status and events. A restricted key may lack one.
+- **Reason `timeout`.** No answer arrived in time. The Worker turns monitoring off. Boat does not say whether the
+  agent's reply still appears in the events.
+
+Do not fix a failure with an open network or real credentials in the VM. If you cannot correct the setting that the log names,
+[turn chat off](DEPLOY.md#turn-on-codex-chat) and report the reason, stage, cause, and fields.
 
 ## Know what remains at risk
 
@@ -100,14 +132,15 @@ report the reason.
   end. If Boat does not accept the deletion, the VM can run and cost money for longer.
 - **Tools.** The app gives Codex no tools, but Codex is a coding agent with its own shell in the VM. A teammate's message that
   *following* includes can persuade it to run commands or repeat text. Read its answers as untrusted text.
-- **Network.** The Worker checks the policy on the environment, then on each VM before it sends the prompt. The policy does not
-  cover tools that run at the model provider.
+- **Network.** The Worker checks the policy on the environment, then on each VM before it sends the prompt. If the policy is open
+  or stays unconfirmed, the Worker sends nothing. The policy does not cover tools that run at the model provider.
 - **Privacy.** Boat and OpenAI receive the prompt. The workspace database and its backups keep the text. Do not send secrets.
 
 ## Recover from a problem
 
-- **A request failed.** Check the ChatGPT sign-in in the Boat profile, the plan, the wallet, and the key's expiry date.
-  A new request can cost again.
+- **A request failed.** [Find the reason](#find-out-why-a-request-failed) before you ask again, because a new request starts another
+  VM and can cost again. Confirm in Boat that the failed request's VM is gone. If the log shows no wrong setting, check the
+  ChatGPT sign-in in the Boat profile, the plan, the wallet, and the key's expiry date.
 - **You stay busy.** The Worker holds the slot until Boat confirms that the VM is gone, and the five-minute trigger
   retries the cleanup. If the slot stays busy, delete the VM in Boat. A later retry then frees it.
 - **You replace the key.** Wait until no request is pending and no VM remains, because a restricted key can delete only the VMs that it

@@ -1,10 +1,22 @@
 import type { WorkerEnv } from "../alchemy.run";
-import { dedicatedEnvironment, readCodex, startCodex, stopCodex } from "./codex-boat";
+import {
+  BoatError,
+  dedicatedEnvironment,
+  type Fault,
+  readCodex,
+  type Stage,
+  startCodex,
+  stopCodex,
+} from "./codex-boat";
 import { chatConnection, connectionFor } from "./codex-config";
 
 // The VM lives for 120 seconds. Giving up earlier leaves time to delete it.
 const timeoutMs = 100_000;
 const pollMs = 3000;
+// Sending the prompt can take 10 seconds, and its first status check comes `pollMs` later. A prompt that leaves
+// with less time than this costs money, and nobody would ever read its answer.
+const minAnswerMs = 15_000;
+const startWithinMs = timeoutMs - minAnswerMs;
 const cleanupRetryMs = 10_000;
 const cleanupForMs = 300_000;
 const maxMisses = 3;
@@ -18,8 +30,10 @@ const offered = `(EXISTS (SELECT 1 FROM assistants a WHERE a.org_id = agent_turn
     AND a.user_id = agent_turns.user_id AND a.id = agent_turns.agent_id)
   OR EXISTS (SELECT 1 FROM channel_agents l WHERE l.org_id = agent_turns.org_id
     AND l.channel_id = agent_turns.channel_id AND l.id = agent_turns.link_id))`;
-/** Binds the oldest creation time that still has time left. */
-const wanted = `status = 'pending' AND created_at > ? AND ${offered}`;
+
+/** `offered`, to someone who still has the owner's rights. It takes OWNER_EMAIL as its one value. */
+const permitted = `${offered} AND EXISTS (SELECT 1 FROM organizations o JOIN "user" u ON u.id = o.owner_id
+  WHERE o.id = agent_turns.org_id AND o.owner_id = agent_turns.user_id AND u.email = ?)`;
 
 type Turn = {
   runId: string;
@@ -106,14 +120,32 @@ Reply to the request in its own language, in at most ${maxReply} characters. You
     .join("\n\n");
 }
 
-async function fail(db: WorkerEnv["DB"], turn: Turn, reason: Failure): Promise<Step> {
+/** What a failed start may tell the log: our own names and an HTTP status. An error's own text never gets there. */
+type Diagnosis = ({ stage: BoatError["step"] } & Fault) | { cause: "internal" };
+
+const diagnose = (error: unknown): Diagnosis =>
+  error instanceof BoatError ? { stage: error.step, ...error.fault } : { cause: "internal" };
+
+/** A step that failed in our own database, not at Boat. */
+const internal = (stage: Stage) => () => {
+  throw new BoatError(stage, { cause: "internal" });
+};
+
+async function fail(db: WorkerEnv["DB"], turn: Turn, reason: Failure, diagnosis?: Diagnosis): Promise<Step> {
   const { meta } = await db
     .prepare("UPDATE agent_turns SET status = 'failed' WHERE run_id = ? AND status = 'pending'")
     .bind(turn.runId)
     .run();
   const { runId, orgId } = turn;
   if (meta.changes)
-    console.warn({ event: "agent_chat.failed", runId, orgId, reason, durationMs: Date.now() - turn.createdAt });
+    console.warn({
+      event: "agent_chat.failed",
+      runId,
+      orgId,
+      reason,
+      ...diagnosis,
+      durationMs: Date.now() - turn.createdAt,
+    });
   return { wait: 0 };
 }
 
@@ -126,29 +158,40 @@ async function start(env: WorkerEnv, connection: Parameters<typeof startCodex>[0
   const { DB } = env;
   const { runId } = turn;
   const prompt = await promptFor(DB, turn);
-  const environment = await dedicatedEnvironment(connection).catch(() => null);
-  if (!environment) return fail(DB, turn, "start");
+  let environment: Awaited<ReturnType<typeof dedicatedEnvironment>>;
+  try {
+    environment = await dedicatedEnvironment(connection);
+  } catch (error) {
+    return fail(DB, turn, "start", diagnose(error));
+  }
   // From this claim on, a VM can exist. It makes a repeated alarm unable to start a second one or send the prompt twice.
   const claimed = await DB.prepare(`UPDATE agent_turns SET started_at = ?
-    WHERE run_id = ? AND started_at IS NULL AND ${wanted} RETURNING run_id`)
-    .bind(Date.now(), runId, Date.now() - timeoutMs)
+    WHERE run_id = ? AND started_at IS NULL AND status = 'pending' AND created_at > ? AND ${permitted} RETURNING run_id`)
+    .bind(Date.now(), runId, Date.now() - startWithinMs, env.OWNER_EMAIL)
     .first();
   if (!claimed) return { wait: 0 };
   const record = async (sandboxId: string) => {
-    await DB.prepare("UPDATE agent_turns SET sandbox_id = ? WHERE run_id = ?").bind(sandboxId, runId).run();
+    await DB.prepare("UPDATE agent_turns SET sandbox_id = ? WHERE run_id = ?")
+      .bind(sandboxId, runId)
+      .run()
+      .catch(internal("creation"));
   };
-  // The VM takes a while to get ready. The agent can be gone by then, or the time over.
+  // The VM takes a while to get ready. The agent or the owner's rights can be gone by then, or the time over.
   const confirm = async () => {
-    const live = await DB.prepare(`SELECT 1 FROM agent_turns WHERE run_id = ? AND ${wanted}`)
-      .bind(runId, Date.now() - timeoutMs)
-      .first();
-    if (!live) throw new Error("Turn withdrawn before its prompt");
+    const live = await DB.prepare(`SELECT created_at AS createdAt FROM agent_turns
+      WHERE run_id = ? AND status = 'pending' AND ${permitted}`)
+      .bind(runId, env.OWNER_EMAIL)
+      .first<{ createdAt: number }>()
+      .catch(internal("revalidation"));
+    if (!live) throw new BoatError("revalidation", { cause: "withdrawn" });
+    if (Date.now() >= live.createdAt + startWithinMs) throw new BoatError("revalidation", { cause: "late" });
   };
-  const ref = await startCodex(connection, environment, runId, prompt, record, confirm).catch(() => null);
-  if (!ref) return fail(DB, turn, "start");
-  if (ref === "refused") {
-    await fail(DB, turn, "start");
-    return free(DB, runId);
+  let ref: Awaited<ReturnType<typeof startCodex>>;
+  try {
+    ref = await startCodex(connection, environment, runId, prompt, record, confirm);
+  } catch (error) {
+    const failed = await fail(DB, turn, "start", diagnose(error));
+    return error instanceof BoatError && error.refusedSandbox ? free(DB, runId) : failed;
   }
   await DB.prepare("UPDATE agent_turns SET sandbox_id = ?, prompt_id = ?, conversation_id = ? WHERE run_id = ?")
     .bind(ref.sandboxId, ref.promptId, ref.conversationId, runId)
@@ -211,7 +254,9 @@ export async function advanceTurn(env: WorkerEnv, runId: string): Promise<Step> 
   if (!turn) return { wait: null };
   if (turn.status !== "pending") return release(env, turn);
   if (turn.name === null) return fail(DB, turn, "withdrawn");
-  if (Date.now() >= turn.createdAt + timeoutMs) return fail(DB, turn, "timeout");
+  // Too late for a prompt is also too late to pay for its VM.
+  if (Date.now() >= turn.createdAt + (turn.startedAt === null ? startWithinMs : timeoutMs))
+    return fail(DB, turn, "timeout");
   const connection = connectionFor(env, turn.role);
   if (!connection) return fail(DB, turn, "disconnected");
   if (turn.startedAt === null) return start(env, connection, turn);
