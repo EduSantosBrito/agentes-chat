@@ -32,8 +32,9 @@ source"). This fork has no workflow that builds the phone app or the desktop ins
 ## Checks
 
 This fork has one GitHub Actions workflow, Workspace CI (`.github/workflows/workspace.yml`). It starts on
-every pull request, whatever its base branch, and on every push to `main`. Its one job, **Verify workspace**,
-runs `bun run ci:local` on an Ubuntu runner.
+every pull request, whatever its base branch, and on every push to `main`. Its **Verify workspace** job
+runs `bun run ci:local` on an Ubuntu runner. A second job, **Deploy production**, can release `main` after that
+job passes. It never runs for a pull request, another branch, or another fork.
 
 Run the same command before you push. It needs Linux or WSL, Node 24, and the Bun version in
 `packageManager` in `package.json`. On WSL, put the Linux build of Bun before the Windows one on your `PATH`.
@@ -50,8 +51,8 @@ The command stops at the first failure.
 | Build of the web client and the desktop frontend | `bun run --cwd apps/web build` and `bun run --cwd apps/desktop build` |
 | Offline check of the production Worker bundle | `bun --no-env-file scripts/check-release.ts`, from `apps/worker` with the settings in [DEPLOY.md](apps/worker/DEPLOY.md#check-the-release-offline) |
 
-Only the install uses the network. The workflow has no secrets, calls no real provider and deploys nothing.
-[DEPLOY.md](apps/worker/DEPLOY.md) covers production releases, which a person starts from the release host.
+Only the install uses the network. **Verify workspace** has no secrets, calls no real provider and deploys nothing.
+[DEPLOY.md](apps/worker/DEPLOY.md) covers production releases, which run only in GitHub Actions.
 
 CI does not test the PostgreSQL server, its engine or the phone app. It also does not build containers,
 desktop installers or phone apps. If you change code outside the checks above, run these yourself:
@@ -70,7 +71,9 @@ These steps work after `workspace.yml` is on `main`, the default branch. They ne
 repository, and the branch rule needs admin access.
 
 - To run the workflow on a branch, open **Actions → Workspace CI → Run workflow** and choose the branch.
-  You can also run `gh workflow run workspace.yml --ref <branch>`.
+  You can also run `gh workflow run workspace.yml --ref <branch>`. Leave the deployment option
+  unselected to run only the checks.
+- To release production, follow [DEPLOY.md](apps/worker/DEPLOY.md#deploy-and-check-the-workspace).
 - To block merges until the checks pass, add a rule for `main` that requires the status check
   **Verify workspace**. This rule is optional. GitHub lists the check only after it has completed at least
   once in the repository, so let one run finish first.

@@ -3,6 +3,8 @@ import { Config, ConfigProvider, Effect, Redacted, Schema } from "effect";
 import { emailAddress } from "./email";
 
 export const stackName = "AgentesChat";
+// Not Alchemy's default store, which the account's other projects may share.
+export const stateStoreName = "agentes-chat-state";
 const productionUrl = "https://chat.georankup.com";
 export const boatEnabled = Config.Literals(["true", "false"], "BOAT_ENABLED").pipe(Config.withDefault("false"));
 
