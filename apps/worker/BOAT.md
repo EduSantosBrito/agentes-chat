@@ -35,7 +35,8 @@ Boat receives the command exactly as entered. Never paste passwords, tokens, pri
    `sandbox.create`, `sandbox.read`, `exec`, and `sandbox.delete-own`. For `deny`, add `network.write`.
    Do not grant account administration, agent prompts, or access to personal environments.
 3. Store the key as `BOAT_API_KEY` in Infisical, project `agentes-chat`, environment `prod`, folder `/app/boat`.
-   Use the [release procedure](DEPLOY.md#enable-ephemeral-vms-only-if-approved) to set the mode and enable Boat.
+   The production sync does not include this folder.
+   Use the [release procedure](DEPLOY.md#enable-ephemeral-vms-only-if-approved) to sync the key, set the mode, and enable Boat.
    Local Alchemy development refuses `BOAT_ENABLED=true`.
 4. Check the command and cost warning before confirming a task. For an offline check instead, run
    `bun test apps/worker/test/boat.test.ts` from the repository root. Miniflare intercepts Boat requests.

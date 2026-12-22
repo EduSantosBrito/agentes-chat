@@ -55,24 +55,6 @@ export function deployment({ stage, dev, revision }: { stage: string; dev: boole
   });
 }
 
-type Source = ConfigProvider.ConfigProvider;
-
-export function productionConfig({ shell, app, boat }: { shell: Source; app: Source; boat?: Source }) {
-  return ConfigProvider.make((path) => {
-    switch (path[0]) {
-      case "AGENTES_SECRET":
-      case "OWNER_CLAIM_SHA256":
-      case "OWNER_EMAIL":
-      case "ALCHEMY_STATE_PASSPHRASE":
-        return app.load(path);
-      case "BOAT_API_KEY":
-        return boat?.load(path) ?? Effect.succeed(undefined);
-      default:
-        return shell.load(path);
-    }
-  });
-}
-
 const longSecret = Schema.Redacted(Schema.String.check(Schema.isMinLength(32)));
 export const statePassphrase = Config.schema(longSecret, "ALCHEMY_STATE_PASSPHRASE");
 
@@ -100,4 +82,13 @@ export function workerSecrets(enabled: "true" | "false") {
         : {}),
     };
   });
+}
+
+/** Production reads only the process environment. Every secret is checked here, before Alchemy opens the state store. */
+export function productionConfig(shell: ConfigProvider.ConfigProvider) {
+  return Effect.gen(function* () {
+    yield* workerSecrets(yield* boatEnabled);
+    yield* statePassphrase;
+    return shell;
+  }).pipe(Effect.provideService(ConfigProvider.ConfigProvider, shell));
 }

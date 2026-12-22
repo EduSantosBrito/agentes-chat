@@ -1,6 +1,6 @@
 ---
 metadata:
-  adapted-from: "Worker release requirements, Alchemy 2.0.0-beta.88 providers, GitHub and Infisical OIDC guides, and Cloudflare's deployment and recovery guides"
+  adapted-from: "Worker release requirements, Alchemy 2.0.0-beta.88 providers, Infisical's GitHub Secret Sync guide, GitHub's secrets reference, and Cloudflare's deployment and recovery guides"
 ---
 
 # Deploy a private workspace for three people
@@ -79,44 +79,20 @@ Use Workers Paid for password hashing. Confirm the budget for Workers, Durable O
 
 ## Prepare Infisical
 
-1. In Infisical, use project slug `agentes-chat`, environment `prod`, and folder `/app`.
-   Create separate production values in your password manager. Set these direct secrets without imports or references:
-   - `AGENTES_SECRET`: 48 random bytes encoded as hex. Changing it invalidates authentication material.
-   - `OWNER_EMAIL`: the one address the owner signs in with. Never commit it.
-     For a workspace that already has an owner, see [Add the owner's address](#add-the-owners-address-to-an-existing-workspace).
-   - `OWNER_CLAIM_SHA256`: the lowercase hex SHA-256 digest of a new 64-character random hex token.
-     Hash the **text** without a newline. Keep the token itself only in the owner's password manager.
-   - `ALCHEMY_STATE_PASSPHRASE`: a different 48 random bytes encoded as hex. Escrow a recovery copy separately.
-     Losing it prevents Alchemy from opening encrypted state. Do not replace it like an application secret.
-2. Create a machine identity for this deployment only. Add it to the project with permission to look up the project and to
-   read secret values in `prod` under `/app`. Do not grant `/app/boat`, other environments, or write access.
-   If your plan has no custom roles, a built-in role can also read the project's other folders. Keep other secrets out of
-   this project.
-3. Add [OIDC Auth for GitHub](https://infisical.com/docs/documentation/platform/identities/oidc-auth/github) to the identity.
-   Enter every value exactly, without wildcards. Infisical does not check a field that you leave blank.
+In Infisical, use project slug `agentes-chat`, environment `prod`, and folder `/app`.
+Create separate production values in your password manager. Then set these four secrets in the folder, without
+references to other secrets:
 
-   | Field | Value |
-   | --- | --- |
-   | OIDC Discovery URL | `https://token.actions.githubusercontent.com` |
-   | Issuer | `https://token.actions.githubusercontent.com` |
-   | Subject | `repo:EduSantosBrito@19692650/agentes-chat@1503717777:environment:production` |
-   | Audiences | `https://app.infisical.com` |
-   | Claim `repository` | `EduSantosBrito/agentes-chat` |
-   | Claim `repository_id` | `1503717777` |
-   | Claim `environment` | `production` |
-   | Claim `ref` | `refs/heads/main` |
-   | Claim `workflow_ref` | `EduSantosBrito/agentes-chat/.github/workflows/workspace.yml@refs/heads/main` |
+- `AGENTES_SECRET`: 48 random bytes encoded as hex. Changing it invalidates authentication material.
+- `OWNER_EMAIL`: the one address the owner signs in with. Never commit it.
+  For a workspace that already has an owner, see [Add the owner's address](#add-the-owners-address-to-an-existing-workspace).
+- `OWNER_CLAIM_SHA256`: the lowercase hex SHA-256 digest of a new 64-character random hex token.
+  Hash the **text** without a newline. Keep the token itself only in the owner's password manager.
+- `ALCHEMY_STATE_PASSPHRASE`: a different 48 random bytes encoded as hex. Escrow a recovery copy separately.
+  Losing it prevents Alchemy from opening encrypted state. Do not replace it like an application secret.
 
-   The numbers in the subject are GitHub's permanent owner and repository IDs. GitHub uses this
-   [immutable subject format](https://docs.github.com/en/actions/reference/security/oidc) for repositories created after July
-   15, 2026.
-   The subject of a job with an environment does not name the branch, so the `ref` claim must.
-4. Set the access token's lifetime and maximum lifetime to 600 seconds. The job uses the token right after it signs in.
-5. Remove Universal Auth from the identity, so that no stored client secret can sign in.
-6. Copy the identity's ID for the next section. The ID is not a secret.
-
-The workflow uses Infisical's US cloud. For another region, set the variable `INFISICAL_API_URL` in the `production` environment
-to that region's `https://` address. The audience stays `https://app.infisical.com`.
+Keep nothing else in `/app`, and do not add secret imports to it. The sync sends every secret in the folder, including
+imported ones. Limit who can edit `/app`, because the sync copies each change to production's GitHub environment.
 
 ## Prepare GitHub
 
@@ -130,13 +106,80 @@ rules](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-de
 3. Under **Deployment branches and tags**, choose **Selected branches and tags**. Add one branch rule, `main`, and no tag rule.
 4. Add **Required reviewers**. If the team has a second reviewer, also select **Prevent self-review**.
    Turn off the option that lets administrators bypass the rules.
-5. In that environment, add the secret `CLOUDFLARE_API_TOKEN`. Add the variables `CLOUDFLARE_ACCOUNT_ID` and
-   `INFISICAL_IDENTITY_ID`.
+5. In that environment, add the secret `CLOUDFLARE_API_TOKEN` and the variable `CLOUDFLARE_ACCOUNT_ID`.
+   If they already exist, keep them. You manage these two by hand, and Infisical holds no copy.
    Do not create them at repository level, where workflows on other branches can read them.
 6. Leave the repository variable `DEPLOY_ON_PUSH` unset until a manual release works.
 
 Type each credential directly into the GitHub, Infisical, or Cloudflare page. Never send one through chat, an issue,
-a commit, or a workflow input. The four application secrets stay in Infisical. Do not copy them to GitHub.
+a commit, or a workflow input.
+
+## Sync the application secrets to GitHub
+
+An Infisical [GitHub Secret Sync](https://infisical.com/docs/integrations/secret-syncs/github) copies the four secrets from
+`/app` to the `production` environment. The deploy job reads them there and never signs in to Infisical.
+Create the environment and its protection rules first.
+
+**Turn on Disable Secret Deletion before the first sync.** Without it, the sync deletes every secret in the environment that
+`/app` does not have, including `CLOUDFLARE_API_TOKEN`. The key schema `{{secretKey}}` does not prevent this, because it
+matches every name.
+
+1. In the Infisical project, open **Integrations → App Connections** and add a **GitHub Connection** with the **GitHub App**
+   method. On GitHub's installation page, choose **Only select repositories** and select only `EduSantosBrito/agentes-chat`.
+   The app needs the repository permissions **Secrets** and **Environments** (read and write) and **Actions** (read-only).
+2. Check that `/app` holds only the four secrets above. A secret in the `production` environment with the same name as one
+   of them is overwritten, and GitHub cannot show you the old value.
+3. Open **Integrations → Secret Syncs**, select **Add Sync**, and choose **GitHub**. Enter these values:
+
+   | Field | Value |
+   | --- | --- |
+   | Source environment | `prod` |
+   | Secret Path | `/app` |
+   | Include secrets from all subfolders | Off |
+   | Secret Type | **Actions** |
+   | Scope | **Repository Environment** |
+   | Repository | `EduSantosBrito/agentes-chat` |
+   | Environment | `production` |
+   | Initial Sync Behavior | **Overwrite Destination Secrets**, the only choice for GitHub |
+   | Key Schema | `{{secretKey}}` |
+   | Auto-Sync Enabled | On |
+   | Disable Secret Deletion | On. Some Infisical pages call it **Prevent secret deletion** |
+
+4. After you create the sync, confirm in Infisical that its last sync succeeded, and note the time.
+   Keep the alert for failed syncs on.
+5. List the names in GitHub. These commands never show a secret's value.
+
+   ```sh
+   gh secret list --repo EduSantosBrito/agentes-chat --env production
+   gh variable list --repo EduSantosBrito/agentes-chat --env production --json name --jq '.[].name'
+   ```
+
+   Expect five secrets: `AGENTES_SECRET`, `ALCHEMY_STATE_PASSPHRASE`, `CLOUDFLARE_API_TOKEN`, `OWNER_CLAIM_SHA256`, and
+   `OWNER_EMAIL`. Compare the update times of the four from Infisical with the last sync.
+   Expect the variable `CLOUDFLARE_ACCOUNT_ID`.
+   If `CLOUDFLARE_API_TOKEN` is missing, turn on **Disable Secret Deletion**, then add the token again.
+
+### Change or remove a synced secret
+
+- **Change a value only in Infisical.** A later sync overwrites an edit made in GitHub.
+- **A sync does not deploy.** The Worker keeps its current values until the next release. After a change, wait for a
+  successful sync, check the update time in GitHub, then [deploy](#deploy-and-check-the-workspace).
+- **A deleted or renamed secret stays in GitHub.** Disable Secret Deletion keeps the old copy, and a release can still use
+  it. Delete that copy from the `production` environment by hand.
+- **Do not change `ALCHEMY_STATE_PASSPHRASE`.** Auto-Sync copies a mistake to GitHub, and the next release cannot open its
+  state. Restore the escrowed value in Infisical and wait for the sync.
+
+If a sync fails, some or all of the previous values can remain in GitHub. Do not deploy until a sync succeeds.
+
+### Remove the earlier OIDC setup
+
+Earlier revisions of this guide signed the job in to Infisical through a machine identity. Skip this section if you never
+created one. The current workflow uses no identity and requests no OIDC token.
+
+1. Confirm the five secret names and a successful last sync, as in the previous section.
+2. Confirm that the workflow on `main` no longer reads `INFISICAL_IDENTITY_ID`.
+3. In the `production` environment, delete the variable `INFISICAL_IDENTITY_ID`, and `INFISICAL_API_URL` if you set it.
+4. In Infisical, delete the machine identity that you created for this deployment. Keep the GitHub Connection and the sync.
 
 ## Confirm that nothing is deployed before the first release
 
@@ -161,6 +204,7 @@ The job does not show a plan for approval. Review the changes in `apps/worker` s
 and `FILES` resources, because Alchemy treats a renamed resource as a new one.
 
 1. For an update, [back up the workspace](#back-up-the-workspace). Deployment applies database migrations.
+   If you changed a secret, confirm that its [last sync](#change-or-remove-a-synced-secret) succeeded.
 2. Open **Actions → Workspace CI → Run workflow**. Choose `main` and select **Deploy main to production after the checks pass**.
    Without this option, the run only checks.
    - **New installation:** after confirming the account is empty, also select **First installation only**.
@@ -170,17 +214,17 @@ and `FILES` resources, because Alchemy treats a renamed resource as a new one.
      If any record is missing, investigate the account and state store. Never select first installation to bypass this check.
 3. Wait for **Verify workspace**. Then check the commit and approve **Deploy production**.
    If `main` moved after the run started, the job stops before it deploys. Start a new run.
-4. Wait for **Check the live site**. It tries up to 20 times, waiting 15 seconds before each attempt. It expects `status: ok`, the production `url`, the
-   released `sourceUrl`, invitation-only sign-up, and a signed-out `401` on `/api/app/me`.
+4. Wait for **Check the live site**. It tries up to 20 times, waiting 15 seconds before each attempt.
+   It expects `status: ok`, the production `url`, the released `sourceUrl`, invitation-only sign-up, and a signed-out
+   `401` on `/api/app/me`.
    If this step fails, **the release can already be live**. Check the site before you retry or [roll back](#roll-back-a-release).
 5. In Cloudflare, confirm that only `chat.georankup.com` serves the application Worker and that `FILES` has no public domain.
    Check the five-minute trigger and confirm a successful scheduled invocation after it propagates.
 
 GitHub runs one release at a time and does not cancel one in progress. A newer waiting release replaces an older waiting one.
 
-If Infisical refuses the sign-in, compare the identity's fields with the table above. Check the subject prefix with
-`gh api repos/EduSantosBrito/agentes-chat/actions/oidc/customization/sub --jq .sub_claim_prefix`.
-Never use a wildcard or print the token in a log.
+If the job reports a missing application secret, check the names in the `production` environment and the last sync in
+Infisical. Fix the value in Infisical, wait for the sync, and start a new run. Never print a secret in a log.
 
 If the first installation stops partway, keep everything it created. Inspect the account and state before trying again.
 Only a new manual run can resume an incomplete first installation with both boxes checked. If the application already
@@ -213,19 +257,27 @@ stop working, and the new address gets no access. Other members keep theirs. The
 delete data.
 
 1. Find the address that the current owner signs in with.
-2. Set that address as `OWNER_EMAIL` in `/app`. Then [back up and deploy](#deploy-and-check-the-workspace) as for any update.
+2. Set that address as `OWNER_EMAIL` in `/app` in Infisical and wait for the sync.
+   Then [back up and deploy](#deploy-and-check-the-workspace) as for any update.
 3. Sign in as the owner and confirm that the workspace opens.
 
-To recover from a mismatch, set the current owner's address and deploy again.
+To recover from a mismatch, set the current owner's address in Infisical, wait for the sync, and deploy again.
 
 ## Enable ephemeral VMs only if approved
 
 Boat is off. The deploy job sets `BOAT_ENABLED=false` and `BOAT_NETWORK=deny`, so every release turns Boat off. No GitHub
-variable changes
-these values. To allow paid VM jobs, get approval for a pull request that changes them in the workflow. Before you merge it,
-configure
-a dedicated Boat service key as `BOAT_API_KEY` in `/app/boat` in the same Infisical environment.
-Grant the machine identity read access to that folder. Only `BOAT_ENABLED=true` reads that folder.
+variable changes these values, and the sync from `/app` does not include `/app/boat`.
+
+To allow paid VM jobs, get approval for a pull request that changes these values in the workflow and passes `BOAT_API_KEY`
+to the deploy step. Before you merge it:
+
+1. Store a dedicated Boat service key as `BOAT_API_KEY` in `/app/boat`, in the same Infisical environment.
+   Do not put it in `/app`.
+2. Create a second Secret Sync with `/app/boat` as its **Secret Path**. Use the same destination and options as
+   [the first one](#sync-the-application-secrets-to-github), with **Disable Secret Deletion** on.
+   Without that option, this sync deletes the other production secrets.
+3. Confirm that `BOAT_API_KEY` appears in the `production` environment.
+
 Choose a network policy before enabling jobs:
 
 - Keep `BOAT_NETWORK=deny` to require [native network controls](https://docs.boat.dev/network-policy).
@@ -240,8 +292,8 @@ Run the offline check with the same two values and verify them in its output. Th
 Never use a personal model credential. Do not submit tokens or private configuration in commands.
 
 To disable Boat, first stop new jobs and confirm that no VMs remain in Boat. Restore
-`BOAT_ENABLED=false` in the workflow and deploy before revoking the service key. The Worker requires both the flag and the
-key to create a VM.
+`BOAT_ENABLED=false` in the workflow and deploy before revoking the service key. Then delete the Boat sync and the copy of
+`BOAT_API_KEY` in GitHub. The Worker requires both the flag and the key to create a VM.
 Local development rejects `true`.
 
 ## Back up the workspace
