@@ -58,7 +58,22 @@ export function deployment({ stage, dev, revision }: { stage: string; dev: boole
 const longSecret = Schema.Redacted(Schema.String.check(Schema.isMinLength(32)));
 export const statePassphrase = Config.schema(longSecret, "ALCHEMY_STATE_PASSPHRASE");
 
-export function workerSecrets(enabled: "true" | "false") {
+const boatApiKey = Config.schema(
+  Schema.Redacted(Schema.String.check(Schema.isPattern(/^[\x21-\x7e]+$/))),
+  "BOAT_API_KEY",
+);
+
+/** Agent chat works only with this key. Remote command jobs cannot start without it, so there it is required. */
+function productionBoatKey(boatEnabled: "true" | "false") {
+  return Effect.gen(function* () {
+    // GitHub passes a missing secret as an empty value.
+    const raw = yield* Config.String("BOAT_API_KEY").pipe(Config.withDefault(""));
+    return boatEnabled === "true" || raw !== "" ? yield* boatApiKey : undefined;
+  });
+}
+
+/** Local development never gets the Boat key, even when `.env` has one. */
+export function workerSecrets({ dev, boatEnabled }: { dev: boolean; boatEnabled: "true" | "false" }) {
   return Effect.gen(function* () {
     const auth = yield* Config.schema(longSecret, "AGENTES_SECRET");
     const claim = yield* Config.schema(
@@ -68,18 +83,12 @@ export function workerSecrets(enabled: "true" | "false") {
     const owner = yield* Config.schema(Schema.Redacted(Schema.String), "OWNER_EMAIL");
     const email = emailAddress.safeParse(Redacted.value(owner).trim());
     if (!email.success) throw new Error("OWNER_EMAIL must be one valid email address");
+    const boatKey = dev ? undefined : yield* productionBoatKey(boatEnabled);
     return {
       AGENTES_SECRET: auth,
       OWNER_CLAIM_SHA256: claim,
       OWNER_EMAIL: Redacted.make(email.data),
-      ...(enabled === "true"
-        ? {
-            BOAT_API_KEY: yield* Config.schema(
-              Schema.Redacted(Schema.String.check(Schema.isPattern(/^\S+$/))),
-              "BOAT_API_KEY",
-            ),
-          }
-        : {}),
+      ...(boatKey ? { BOAT_API_KEY: boatKey } : {}),
     };
   });
 }
@@ -87,7 +96,7 @@ export function workerSecrets(enabled: "true" | "false") {
 /** Production reads only the process environment. Every secret is checked here, before Alchemy opens the state store. */
 export function productionConfig(shell: ConfigProvider.ConfigProvider) {
   return Effect.gen(function* () {
-    yield* workerSecrets(yield* boatEnabled);
+    yield* workerSecrets({ dev: false, boatEnabled: yield* boatEnabled });
     yield* statePassphrase;
     return shell;
   }).pipe(Effect.provideService(ConfigProvider.ConfigProvider, shell));

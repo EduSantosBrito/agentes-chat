@@ -13,6 +13,8 @@ import { inDesktopApp } from "@/lib/desktop";
 import { followKeyboard } from "@/lib/keyboard-viewport";
 import { usePageTitle } from "@/lib/page-title";
 import { Assistants } from "./Assistants";
+import { type Consent, useChannelAgent } from "./agent-chat/api";
+import { ChannelAgentDialog } from "./agent-chat/ChannelAgentDialog";
 import { channelsKey, teamApi, teamKey, useTeamLive } from "./api";
 import { Compute } from "./Compute";
 import { Conversation, TeamComposer } from "./Conversation";
@@ -26,13 +28,23 @@ export function TeamChat({ org, me, generalChannelId }: { org: OrgSummary; me: M
   const api = useApi();
   const nav = useNavDrawer();
   const leave = useSignOut();
-  const [dialog, setDialog] = useState<"invite" | "channel" | "drive" | "docs" | "agents" | "boat" | null>(null);
+  const [dialog, setDialog] = useState<"invite" | "channel" | "drive" | "docs" | "agents" | "boat" | "agent" | null>(
+    null,
+  );
   const close = () => setDialog(null);
   const channelRoute = useMatch({ from: "/org/$orgId/c/$channelId", shouldThrow: false });
   const selected = channelRoute?.params.channelId ?? generalChannelId;
   const channels = useQuery({ queryKey: channelsKey(org.id), queryFn: () => teamApi.channels(org.id) });
   const members = useQuery({ queryKey: [...teamKey(org.id), "members"], queryFn: () => api.orgs.members(org.id) });
   const channel = channels.data?.find((item) => item.id === selected);
+  const agentChat = !!org.teamChat?.agentChat;
+  const assistant = useChannelAgent(org.id, me.user.id, selected, agentChat && !!channel);
+  const [allowed, setAllowed] = useState<string[]>([]);
+  const mine = (id: string) => `${me.user.id}/${id}`;
+  const consent: Consent = {
+    has: (id) => allowed.includes(mine(id)),
+    give: (id) => setAllowed((all) => [...all, mine(id)]),
+  };
   const reconnecting = useTeamLive(org.id);
   useServerLocale(me.user);
   usePageTitle([channel && `#${channel.name}`, org.name]);
@@ -139,6 +151,11 @@ export function TeamChat({ org, me, generalChannelId }: { org: OrgSummary; me: M
                   />
                 )}
                 <h1 className="channel__title">{channel ? `#${channel.name}` : org.name}</h1>
+                {channel && agentChat && (org.role === "owner" || assistant.data?.agent) && (
+                  <Button icon="agent" aria-label={t("agentChat.channelAgent")} onClick={() => setDialog("agent")}>
+                    {!nav?.compact && t("agentChat.channelAgent")}
+                  </Button>
+                )}
                 {org.role === "owner" && (
                   <Button icon="personAdd" aria-label={t("members.inviteTitle")} onClick={() => setDialog("invite")}>
                     {!nav?.compact && t("members.inviteTitle")}
@@ -161,15 +178,40 @@ export function TeamChat({ org, me, generalChannelId }: { org: OrgSummary; me: M
                     channel={channel}
                     members={members.data ?? []}
                     userId={me.user.id}
+                    latest={assistant.data?.latest ?? undefined}
                   />
-                  <TeamComposer orgId={org.id} channel={channel} />
+                  <TeamComposer
+                    orgId={org.id}
+                    channel={channel}
+                    userId={me.user.id}
+                    assistant={assistant}
+                    consent={consent}
+                  />
                 </>
               )}
             </main>
           </div>
         </div>
       </div>
-      {dialog === "agents" && channel && <Assistants orgId={org.id} channel={channel} close={close} />}
+      {dialog === "agents" && channel && (
+        <Assistants
+          orgId={org.id}
+          channel={channel}
+          close={close}
+          agentChat={agentChat ? { connected: !!assistant.data?.connected, user: me.user, consent } : undefined}
+        />
+      )}
+      {dialog === "agent" && channel && (
+        <ChannelAgentDialog
+          key={channel.id}
+          orgId={org.id}
+          channel={channel}
+          owner={org.role === "owner"}
+          assistant={assistant}
+          close={close}
+          openAgents={() => setDialog("agents")}
+        />
+      )}
       {dialog === "drive" && <Drive orgId={org.id} close={close} />}
       {dialog === "docs" && <Documents orgId={org.id} close={close} />}
       {dialog === "boat" && org.teamChat?.boat && <Compute orgId={org.id} network={org.teamChat.boat} close={close} />}

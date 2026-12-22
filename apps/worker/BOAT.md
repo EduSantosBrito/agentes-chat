@@ -6,8 +6,11 @@ metadata:
 # Enable one-off shell tasks on Boat
 
 Leave `BOAT_ENABLED=false` unless the workspace owner approves paid compute. Each confirmed task starts a fresh
-`small` Linux VM. Boat bills the account behind the service key. The Worker does not run agents, routines,
-or model subscriptions on Boat.
+`small` Linux VM. Boat bills the account behind the service key. These tasks never run agents, routines,
+or model subscriptions.
+
+[Codex chat](CODEX.md) uses the same `BOAT_API_KEY`, but the two options never run together. `BOAT_ENABLED=true` turns on these
+tasks and turns chat off. The released workflow keeps `BOAT_ENABLED=false`.
 
 ## Choose who can run commands
 
@@ -28,15 +31,13 @@ Boat receives the command exactly as entered. Never paste passwords, tokens, pri
 
 ## Configure the service key
 
-1. Use a dedicated Boat account or environment without secrets, repositories, AI credentials, or an AI proxy.
-   Check the billing wallet and spending limits. One active task per person and three per deployment limit concurrency,
+1. Each task runs without any Boat environment, so it gets no secrets, repositories, or sign-ins from the one that chat
+   uses. Check the billing wallet and spending limits. One active task per person and three per deployment limit concurrency,
    not total spend.
-2. Create a [scoped key](https://docs.boat.dev/api-keys/create-and-list) for that environment. Select
-   `sandbox.create`, `sandbox.read`, `exec`, and `sandbox.delete-own`. For `deny`, add `network.write`.
-   Do not grant account administration, agent prompts, or access to personal environments.
-3. Store the key as `BOAT_API_KEY` in Infisical, project `agentes-chat`, environment `prod`, folder `/app/boat`.
-   The production sync does not include this folder.
-   Use the [release procedure](DEPLOY.md#enable-ephemeral-vms-only-if-approved) to sync the key, set the mode, and enable Boat.
+2. An existing unrestricted key works, but whoever obtains it can act on the whole Boat account. A
+   [scoped key](https://docs.boat.dev/api-keys/create-and-list) is safer. For these tasks, select `sandbox.create`,
+   `sandbox.read`, `exec`, and `sandbox.delete-own`. For `deny`, add `network.write`. A key restricted for chat cannot run them.
+3. Follow the [release procedure](DEPLOY.md#enable-ephemeral-vms-only-if-approved) to sync the key, set the mode, and enable Boat.
    Local Alchemy development refuses `BOAT_ENABLED=true`.
 4. Check the command and cost warning before confirming a task. For an offline check instead, run
    `bun test apps/worker/test/boat.test.ts` from the repository root. Miniflare intercepts Boat requests.
@@ -56,4 +57,4 @@ Boat stops billing at deletion and erases stored data asynchronously.
 If a task stays in `stopping`, check the five-minute Worker trigger. It retries cleanup, never the command.
 After a lost create response, it looks up the sandbox by its random `agentes` label. Retrying the same request ID
 and command in the same mode does not start another VM. A new request ID can incur another charge.
-Before disabling Boat or replacing its key, confirm that no VM remains active in the Boat dashboard.
+Before you disable these tasks, return to chat, or replace the key, confirm that no VM remains active in the Boat dashboard.

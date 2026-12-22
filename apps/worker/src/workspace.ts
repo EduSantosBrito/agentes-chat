@@ -1,6 +1,7 @@
 import type { Member, OrgSettings, OrgSummary } from "@agenteschat/client";
 import { z } from "zod";
 import type { WorkerEnv } from "../alchemy.run";
+import { chatConnection } from "./codex-config";
 
 const timezone = z
   .string()
@@ -96,6 +97,7 @@ export function summary({ id, name, mode, createdAt, generalChannelId, role }: W
       sourceUrl: env.SOURCE_URL,
       boat:
         env.BOAT_ENABLED === "true" && (role === "owner" || env.BOAT_NETWORK === "deny") ? env.BOAT_NETWORK : undefined,
+      agentChat: chatConnection(env) ? true : undefined,
     },
   };
 }

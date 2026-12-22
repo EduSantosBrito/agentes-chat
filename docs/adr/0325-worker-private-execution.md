@@ -1,6 +1,7 @@
 # Private drafts, local execution, shared files and optional disposable machines
 
 Status: accepted. Extends [0324](0324-worker-team-chat.md) for the Worker target only.
+[0327](0327-worker-codex-chat.md) adds an optional chat path with its own rules.
 
 ## Context
 

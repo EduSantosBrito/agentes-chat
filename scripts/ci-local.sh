@@ -37,7 +37,7 @@ tests=(
   packages/i18n/test/*.test.ts
   apps/web/test/i18n-*.test.ts
   apps/web/test/{auth-pages,owner-page}.test.tsx
-  apps/web/test/team-{assistants,chat,files,workspace}.test.tsx
+  apps/web/test/team-{agent-attribution,agent-chat,assistants,chat,files,workspace}.test.tsx
   apps/web/test/desktop-*.test.ts*
   apps/desktop/test/*.test.ts*
 )

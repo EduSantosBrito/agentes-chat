@@ -78,10 +78,9 @@ test("the Worker gets only its own three secrets, hidden, and never a deployment
     OWNER_EMAIL: " Ana@Example.com\n",
     CLOUDFLARE_API_TOKEN: "cloudflare-token",
     CLOUDFLARE_ACCOUNT_ID: "cloudflare-account",
-    BOAT_API_KEY: "not-enabled",
   });
   const { env } = run(deployment(prod), provider);
-  const secrets = run(workerSecrets(env.BOAT_ENABLED), provider);
+  const secrets = run(workerSecrets({ dev: false, boatEnabled: env.BOAT_ENABLED }), provider);
   expect(Object.keys(env).sort()).toEqual(["BOAT_ENABLED", "BOAT_NETWORK", "PUBLIC_URL", "SOURCE_URL"]);
   expect(Object.keys(secrets).sort()).toEqual(["AGENTES_SECRET", "OWNER_CLAIM_SHA256", "OWNER_EMAIL"]);
   expect(Redacted.value(secrets.AGENTES_SECRET)).toBe(auth.AGENTES_SECRET);
@@ -94,22 +93,43 @@ test("the Worker gets only its own three secrets, hidden, and never a deployment
   }
 });
 
-test("only an explicit opt-in binds the Boat secret", () => {
-  const off: Record<string, string>[] = [{}, { BOAT_ENABLED: "false" }];
-  for (const env of off) {
-    const provider = production({ ...auth, ...env, BOAT_API_KEY: "vm-service-key" });
-    const options = run(deployment(prod), provider);
-    expect(options.env.BOAT_ENABLED).toBe("false");
-    expect(run(workerSecrets(options.env.BOAT_ENABLED), provider)).not.toHaveProperty("BOAT_API_KEY");
+test("production binds the optional Boat key without turning on remote command jobs", () => {
+  const load = (env: Record<string, string>) => {
+    const provider = production({ ...auth, ...env });
+    const { BOAT_ENABLED } = run(deployment(prod), provider).env;
+    return { BOAT_ENABLED, secrets: run(workerSecrets({ dev: false, boatEnabled: BOAT_ENABLED }), provider) };
+  };
+  const absent: Record<string, string>[] = [{}, { BOAT_API_KEY: "" }];
+  for (const env of absent) {
+    const { BOAT_ENABLED, secrets } = load(env);
+    expect(BOAT_ENABLED).toBe("false");
+    expect(secrets).not.toHaveProperty("BOAT_API_KEY");
+    expect(() => load({ ...env, BOAT_ENABLED: "true" })).toThrow("BOAT_API_KEY");
+  }
+  for (const enabled of ["false", "true"] as const) {
+    const { BOAT_ENABLED, secrets } = load({ BOAT_ENABLED: enabled, BOAT_API_KEY: "vm-service-key" });
+    expect(BOAT_ENABLED).toBe(enabled);
+    expect(secrets.BOAT_API_KEY && Redacted.value(secrets.BOAT_API_KEY)).toBe("vm-service-key");
+    expect(JSON.stringify(secrets)).not.toContain("vm-service-key");
   }
   expect(() => production({ ...auth, BOAT_ENABLED: "yes" })).toThrow("BOAT_ENABLED");
-  expect(() => production({ ...auth, BOAT_ENABLED: "true" })).toThrow("BOAT_API_KEY");
-  const provider = production({ ...auth, BOAT_ENABLED: "true", BOAT_API_KEY: "vm-service-key" });
-  const options = run(deployment(prod), provider);
-  expect(options.env.BOAT_ENABLED).toBe("true");
-  const secrets = run(workerSecrets(options.env.BOAT_ENABLED), provider);
-  expect(secrets.BOAT_API_KEY && Redacted.value(secrets.BOAT_API_KEY)).toBe("vm-service-key");
-  expect(JSON.stringify(secrets)).not.toContain("vm-service-key");
+});
+
+test("a malformed Boat key stops production without printing it, even with remote command jobs off", () => {
+  for (const BOAT_API_KEY of [" ", "private-key value", "private-key\n", "private-key\u00e9"]) {
+    for (const BOAT_ENABLED of ["false", "true"]) {
+      const load = () => production({ ...auth, BOAT_ENABLED, BOAT_API_KEY });
+      expect(load).toThrow("BOAT_API_KEY");
+      expect(load).not.toThrow(/private-key/);
+    }
+  }
+});
+
+test("local development never receives the Boat key", () => {
+  for (const BOAT_API_KEY of ["", "vm-service-key", "not valid"]) {
+    const secrets = run(workerSecrets({ dev: true, boatEnabled: "false" }), source({ ...auth, BOAT_API_KEY }));
+    expect(Object.keys(secrets).sort()).toEqual(["AGENTES_SECRET", "OWNER_CLAIM_SHA256", "OWNER_EMAIL"]);
+  }
 });
 
 test("standard VM networking requires an explicit deployment setting and cannot enable Boat", () => {
@@ -125,8 +145,10 @@ test("standard VM networking requires an explicit deployment setting and cannot 
 
 test("an invalid owner email fails without printing the input, in local development too", () => {
   for (const raw of ["", "private-name", "ana@example.com,private-name@example.com", "private-name@example"]) {
-    const load = () => run(workerSecrets("false"), source({ ...auth, OWNER_EMAIL: raw }));
-    expect(load).toThrow("OWNER_EMAIL");
-    expect(load).not.toThrow(/private-name/);
+    for (const dev of [true, false]) {
+      const load = () => run(workerSecrets({ dev, boatEnabled: "false" }), source({ ...auth, OWNER_EMAIL: raw }));
+      expect(load).toThrow("OWNER_EMAIL");
+      expect(load).not.toThrow(/private-name/);
+    }
   }
 });

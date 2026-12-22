@@ -33,7 +33,7 @@ const worker = Effect.gen(function* () {
   const { revision, dirty } = checkout();
   const options = yield* deployment({ stage, dev, revision });
   if (!dev && dirty) throw new Error("Deploy from a clean checkout of the published revision");
-  const secrets = yield* workerSecrets(options.env.BOAT_ENABLED);
+  const secrets = yield* workerSecrets({ dev, boatEnabled: options.env.BOAT_ENABLED });
   return yield* Cloudflare.Worker("Worker", {
     ...options,
     env: {
@@ -46,7 +46,7 @@ const worker = Effect.gen(function* () {
   }).pipe(Alchemy.RemovalPolicy.protect(!dev));
 });
 
-export type WorkerEnv = Cloudflare.InferEnv<typeof worker>;
+export type WorkerEnv = Cloudflare.InferEnv<typeof worker> & { BOAT_API_KEY?: string };
 
 export default Alchemy.Stack(
   stackName,

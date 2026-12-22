@@ -1,12 +1,12 @@
 import { z } from "zod";
 
-const sandboxId = z
+export const sandboxId = z
   .string()
   .regex(/^bx_[23456789abcdefghjkmnpqrstuvwxyz]{8}$/)
   .brand<"SandboxId">();
 type SandboxId = z.infer<typeof sandboxId>;
 export type Reservation = { runId: string; sandboxId: SandboxId | null; createdAt: number };
-const ttlSeconds = 120;
+export const ttlSeconds = 120;
 const isolation = {
   type: "small",
   visibility: "private",
@@ -58,8 +58,8 @@ const list = z.object({
   sandboxes: z.array(z.object({ id: sandboxId, labels: z.object({ agentes: z.string() }) })),
 });
 
-function request(key: string, suffix: string, timeout: number, init: RequestInit = {}) {
-  return fetch(`https://boat.dev/api/v1/sandboxes${suffix}`, {
+export function request(key: string, path: string, timeout: number, init: RequestInit = {}) {
+  return fetch(`https://boat.dev/api/v1${path}`, {
     ...init,
     redirect: "manual",
     signal: AbortSignal.timeout(timeout),
@@ -67,7 +67,7 @@ function request(key: string, suffix: string, timeout: number, init: RequestInit
   });
 }
 
-async function json(response: Response): Promise<unknown> {
+export async function json(response: Response): Promise<unknown> {
   if (!response.ok || !response.body) {
     await response.body?.cancel();
     return null;
@@ -92,7 +92,7 @@ type Provision = { kind: "created" | "unsafe"; id: SandboxId } | { kind: "reject
 
 export async function provision(key: string, runId: string, mode: "deny" | "standard"): Promise<Provision> {
   const network = mode === "standard" ? undefined : { mode: "deny", inbound: "boat-only", inboundAllow: [] };
-  const response = await request(key, "", 4000, {
+  const response = await request(key, "/sandboxes", 4000, {
     method: "POST",
     headers: { "Content-Type": "application/json", "Idempotency-Key": runId },
     body: JSON.stringify({ ...isolation, network, labels: { agentes: runId } }),
@@ -115,7 +115,7 @@ export async function provision(key: string, runId: string, mode: "deny" | "stan
 export async function isolated(key: string, id: SandboxId) {
   const deadline = Date.now() + 5000;
   do {
-    const response = await request(key, `/${id}/network?include=inboundAllow`, 2000);
+    const response = await request(key, `/sandboxes/${id}/network?include=inboundAllow`, 2000);
     const result = policy.safeParse(await json(response));
     if (!result.success) return false;
     const { status, apiBound } = result.data.network;
@@ -129,7 +129,7 @@ export async function isolated(key: string, id: SandboxId) {
 export type Result = { status: "succeeded" | "failed"; output: string };
 
 export async function execute(key: string, id: SandboxId, command: string): Promise<Result> {
-  const response = await request(key, `/${id}/commands`, 13000, {
+  const response = await request(key, `/sandboxes/${id}/commands`, 13000, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ command, timeoutSeconds: 10 }),
@@ -145,7 +145,7 @@ export async function execute(key: string, id: SandboxId, command: string): Prom
 }
 
 async function findSandbox(key: string, runId: string) {
-  const response = await request(key, `?label=${encodeURIComponent(`agentes=${runId}`)}`, 2500);
+  const response = await request(key, `/sandboxes?label=${encodeURIComponent(`agentes=${runId}`)}`, 2500);
   const { sandboxes } = list.parse(await json(response));
   const [sandbox] = sandboxes;
   if (!sandbox) return null;
@@ -158,7 +158,7 @@ export async function destroy(key: string, job: Reservation) {
   const pastDeadline = Date.now() >= job.createdAt + (ttlSeconds + 60) * 1000;
   const id = job.sandboxId ?? (await findSandbox(key, job.runId));
   if (!id) return pastDeadline;
-  const response = await request(key, `/${id}`, 3000, {
+  const response = await request(key, `/sandboxes/${id}`, 3000, {
     method: "DELETE",
     headers: { "X-Ascii-Confirm-Delete": id },
   });

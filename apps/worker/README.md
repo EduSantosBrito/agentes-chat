@@ -62,13 +62,15 @@ and open in the general channel.
   reloading. The editor keeps the newer revision instead of overwriting it. The team can keep up to
   100 notes of 4,000 characters each.
 - Under **My agents**, create a private profile. Provide its instructions, optional memory and a request.
-  Check the complete prompt before using it. Nothing reads the channel or the Drive on your behalf.
+  Check the complete prompt before using it. These manual requests never read the channel or the Drive.
   Use your own AI app manually or run the [one-time local runner](RUNNER.md) with an installed Ollama model.
   Claude and Codex require a manual transfer, not a login on this server. Never paste account credentials.
   Review the private reply, then approve it to post to the named channel. Messages name the approver.
 - Schedule a daily UTC routine to prepare a private request, not to send it. The production trigger can
   take up to five minutes. Limits per person: 20 agents, 10 routines, 30 unfinished requests. At capacity,
   that day's request is skipped. The panel shows up to 50 requests with unfinished ones first.
+- [Codex chat](CODEX.md) is optional and off without a Boat key. The workspace owner chats with their agents or mentions a
+  channel's agent, on their own Boat account. Everyone in the channel sees the reply, which has no review step.
 - [Remote tasks](BOAT.md) are optional and off by default. They run short, explicitly approved commands
   in disposable machines. They never run a model on your subscription. The operator must authorize the
   network mode and budget. Do not put credentials in the command.

@@ -1913,6 +1913,153 @@
   "assistantDesk.noRoutines": {
     "value": "No daily routines yet."
   },
+  "agentChat.channelAgent": {
+    "value": "Channel agent"
+  },
+  "agentChat.mention": {
+    "value": "Mention @{{handle}}"
+  },
+  "agentChat.readsRecent": {
+    "value": "Reads recent messages when mentioned"
+  },
+  "agentChat.readsMention": {
+    "value": "Reads only the message that mentions it"
+  },
+  "agentChat.notConnected": {
+    "value": "Only the workspace owner can get replies from @{{handle}}. You can read them here, but your mentions go out as ordinary messages."
+  },
+  "agentChat.checkFailed": {
+    "value": "Couldn't check this channel's agent. Mentions won't get a reply for now."
+  },
+  "agentChat.wait": {
+    "value": "Wait for the current reply before you mention @{{handle}} again."
+  },
+  "agentChat.author": {
+    "value": "{{agent}} · requested by {{person}}"
+  },
+  "agentChat.working": {
+    "value": "The agent is preparing a reply"
+  },
+  "agentChat.failed": {
+    "value": "The agent couldn't reply. Mention it again to retry."
+  },
+  "agentChat.allowTitle": {
+    "value": "Get a reply from @{{handle}}?"
+  },
+  "agentChat.allowSend": {
+    "value": "Allow and send"
+  },
+  "agentChat.publicReply": {
+    "value": "Everyone in #{{channel}} sees your message and the reply. The reply is posted without review."
+  },
+  "agentChat.sendsRecent": {
+    "value": "Up to 12 recent text messages sent here since the agent was added go with each request."
+  },
+  "agentChat.sendsMention": {
+    "value": "The agent gets only the message that mentions it, not the rest of the conversation."
+  },
+  "agentChat.memoryOut": {
+    "value": "The agent's memory and private chats are never used here."
+  },
+  "agentChat.machine": {
+    "value": "Codex can run code on a temporary Boat machine with restricted network access. Boat and OpenAI receive what you send, so leave out passwords and keys."
+  },
+  "agentChat.cost": {
+    "value": "Each reply uses your own Boat connection. Machine time and AI usage may be charged to it."
+  },
+  "agentChat.askAgain": {
+    "value": "Your choice lasts until you reload the page or the agent changes."
+  },
+  "agentChat.busy": {
+    "value": "Another reply is still in progress. Wait for it to finish, then try again."
+  },
+  "agentChat.disconnected": {
+    "value": "The workspace owner's Boat connection isn't available, so the agent can't reply."
+  },
+  "agentChat.changed": {
+    "value": "This agent changed or was removed. Check it, then try again."
+  },
+  "agentChat.limit": {
+    "value": "You've reached today's limit for agent replies. Try again tomorrow."
+  },
+  "agentChat.none": {
+    "value": "This channel has no agent."
+  },
+  "agentChat.howTo": {
+    "value": "When the workspace owner starts a message with @{{handle}}, everyone in #{{channel}} can see the reply."
+  },
+  "agentChat.connected": {
+    "value": "Only you, as the workspace owner, can ask for replies. They use your Boat connection."
+  },
+  "agentChat.change": {
+    "value": "Change agent"
+  },
+  "agentChat.remove": {
+    "value": "Remove from channel"
+  },
+  "agentChat.removeConfirm": {
+    "value": "Remove @{{handle}} from #{{channel}}? Messages already posted will stay."
+  },
+  "agentChat.needAgent": {
+    "value": "Create an agent in My agents before you add one to this channel."
+  },
+  "agentChat.agent": {
+    "value": "Agent"
+  },
+  "agentChat.handle": {
+    "value": "Name to mention"
+  },
+  "agentChat.handleHelp": {
+    "value": "Up to 40 letters, numbers, hyphens or underscores, without spaces."
+  },
+  "agentChat.follow": {
+    "value": "Follow the conversation"
+  },
+  "agentChat.followHelp": {
+    "value": "Your mention also sends up to 12 recent text messages. The agent never replies unless you mention it."
+  },
+  "agentChat.shares": {
+    "value": "A copy of {{agent}}'s instructions goes to the AI each time you mention it here. Everyone in the channel sees the replies, so leave out private details. Its memory and your private chats aren't shared. To use later edits, save here again."
+  },
+  "agentChat.publish": {
+    "value": "Save for #{{channel}}"
+  },
+  "agentChat.chat": {
+    "value": "Chat"
+  },
+  "agentChat.chatWith": {
+    "value": "Chat with {{name}}"
+  },
+  "agentChat.privateChat": {
+    "value": "Private chat"
+  },
+  "agentChat.deskPrivacy": {
+    "value": "Only you see your requests, drafts and private chats. Your team sees replies you approve and all replies from channel agents."
+  },
+  "agentChat.chatPrivacy": {
+    "value": "Only you see this chat in the workspace."
+  },
+  "agentChat.privateSends": {
+    "value": "The agent's instructions and memory and your recent messages in this chat go with each message."
+  },
+  "agentChat.privateAskAgain": {
+    "value": "Your choice lasts until you reload the page."
+  },
+  "agentChat.allowChat": {
+    "value": "Allow and start chat"
+  },
+  "agentChat.emptyChat": {
+    "value": "Send {{name}} a message to start."
+  },
+  "agentChat.messageTo": {
+    "value": "Message {{name}}"
+  },
+  "agentChat.privateFailed": {
+    "value": "{{name}} couldn't reply."
+  },
+  "agentChat.reuse": {
+    "value": "Use this message again"
+  },
   "teamChat.standardHelp": {
     "value": "Only run commands you trust. This Boat machine has internet access and any ports you open may be public. The command stops after 10 seconds."
   },

@@ -10,6 +10,8 @@ export type TeamMessage = {
   channelId: string;
   attachment?: { id: string; name: string; size: number };
   agentName?: string;
+  /** The agent answered on its own. Without it, the member named beside the agent approved the reply. */
+  automatic?: true;
   userId: string;
   text: string;
   createdAt: string;
