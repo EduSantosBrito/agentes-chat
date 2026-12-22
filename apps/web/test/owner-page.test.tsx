@@ -4,8 +4,10 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { createBetterAuthClient } from "@/auth/better-auth";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
+import { serveTeam } from "./fakes/team-chat";
 import { renderApp, screen, settle } from "./render";
 
 /**
@@ -13,8 +15,11 @@ import { renderApp, screen, settle } from "./render";
  * account that signs in only through the app on the server's computer.
  */
 
+let restore: (() => void) | undefined;
 afterEach(() => {
   cleanup();
+  restore?.();
+  restore = undefined;
   window.history.replaceState(null, "", "/");
 });
 
@@ -80,6 +85,46 @@ describe("the owner link", () => {
     expect(document.body.textContent).toContain("Ele aparece quando este servidor é configurado.");
     expect(screen().queryByRole("textbox")).toBeNull();
     expect(screen().getByRole("link", { name: "Entrar" }).getAttribute("href")).toBe("/login");
+  });
+
+  test("a claim refused for its email or link keeps the form, and the same link works once the email is right", async () => {
+    window.history.replaceState(null, "", `/owner#claim=${CLAIM}`);
+    const signedIn = seedState().me;
+    const state = seedState({ me: null });
+    restore = serveTeam({
+      post: (path, body) => {
+        const input = JSON.parse(body);
+        if (path !== "/api/auth/owner-claim" || input.token !== CLAIM || input.email !== "ana@example.com")
+          return Response.json({ code: "OWNER_CLAIM_INVALID", message: "Refused" }, { status: 401 });
+        state.me = signedIn;
+        return Response.json({}, { status: 201 });
+      },
+    });
+    const { router } = await renderApp("/owner", {
+      api: createFakeApi(state),
+      auth: createBetterAuthClient(),
+      strict: true,
+    });
+    const field = (name: string) => screen().getByLabelText(name) as HTMLInputElement;
+    const submit = async () => {
+      await click(screen().getByRole("button", { name: /Criar a conta de dono/ }));
+      await settle(6);
+    };
+    await type(field("Seu nome"), "Ana Souza");
+    await type(field("E-mail"), "anna@example.com");
+    await type(field("Crie uma senha"), "correct horse battery");
+    await submit();
+    expect(heading()).toBe("Configurar este servidor");
+    expect(screen().getByRole("alert").textContent).toBe("Confira o e-mail do dono e o link. Depois, tente de novo.");
+    expect([field("Seu nome").value, field("E-mail").value, field("Crie uma senha").value]).toEqual([
+      "Ana Souza",
+      "anna@example.com",
+      "correct horse battery",
+    ]);
+
+    await type(field("E-mail"), "ana@example.com");
+    await submit();
+    expect(router.state.location.pathname).toBe("/onboarding");
   });
 
   test("another server's link, or a server that already has its owner", async () => {

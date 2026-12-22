@@ -1,3 +1,4 @@
+import { OWNER_CLAIM_INVALID } from "@agenteschat/client/lib/guards";
 import { nameIsPassword } from "@agenteschat/client/lib/text";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthEndpoint, formCsrfMiddleware } from "better-auth/api";
@@ -30,7 +31,13 @@ function registration<Path extends "/owner-claim" | "/invite-claim">(
       path === "/invite-claim"
         ? orgId !== null
         : constantTimeEqual(digest, env.OWNER_CLAIM_SHA256) && email === env.OWNER_EMAIL;
-    if (!allowed) throw new APIError("UNAUTHORIZED");
+    if (!allowed)
+      throw new APIError(
+        "UNAUTHORIZED",
+        path === "/owner-claim"
+          ? { code: OWNER_CLAIM_INVALID, message: "The owner email or link is not valid" }
+          : undefined,
+      );
     if (nameIsPassword(name, password)) throw new APIError("BAD_REQUEST", { code: "NAME_IS_PASSWORD" });
 
     const hash = await ctx.context.password.hash(password);

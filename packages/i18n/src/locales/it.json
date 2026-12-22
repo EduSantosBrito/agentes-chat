@@ -747,6 +747,7 @@
       "noLinkLead": "È stato mostrato durante la configurazione di questo server.",
       "wrongLink": "Questo link non è di questo server.",
       "wrongLinkLead": "Apri il link del proprietario più recente creato per questo server.",
+      "checkClaim": "Controlla l’indirizzo email del proprietario e il link, poi riprova.",
       "taken": "Questo server ha già il suo proprietario.",
       "takenLead": "Accedi con il tuo account."
     }

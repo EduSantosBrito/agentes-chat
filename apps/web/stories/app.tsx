@@ -35,6 +35,8 @@ type ScreenOptions = {
    * `fakeMachinesOf.get(api)`, ...), before the app reads anything.
    */
   prepare?: (api: ApiClient) => unknown;
+  /** How the fake sign-in service answers (a refused owner claim). */
+  auth?: Parameters<typeof createFakeAuth>[0];
   /** Runs once the app has loaded its data. */
   play?: StoryObj["play"];
   /** The story pictures the root's crash or not-found screen: any other story that lands on one fails. */
@@ -134,7 +136,7 @@ async function startApp(path: string, options: ScreenOptions, globals: StoryCont
   };
   const services: AppServices = {
     api,
-    auth: createFakeAuth().auth,
+    auth: createFakeAuth(options.auth).auth,
     queryClient,
     i18n,
     toasts,

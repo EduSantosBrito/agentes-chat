@@ -133,3 +133,6 @@ export function landingFor(
 
 /** The membership for an org route, or null when the person isn't a member. */
 export const membershipIn = (me: Me, orgId: string) => me.organizations.find((o) => o.id === orgId) ?? null;
+
+/** The Worker's one refusal of an owner claim, for a wrong link or a wrong email: it never says which. */
+export const OWNER_CLAIM_INVALID = "OWNER_CLAIM_INVALID";

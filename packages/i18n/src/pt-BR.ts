@@ -776,6 +776,7 @@ export const ptBR = {
       noLinkLead: "Ele aparece quando este servidor é configurado.",
       wrongLink: "Este link não é deste servidor.",
       wrongLinkLead: "Abra o link de dono mais recente deste servidor.",
+      checkClaim: "Confira o e-mail do dono e o link. Depois, tente de novo.",
       taken: "Este servidor já tem dono.",
       takenLead: "Entre com a sua conta.",
     },

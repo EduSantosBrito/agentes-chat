@@ -1,11 +1,10 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import { createHash, randomBytes } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { get, local, login, origin, owner, password, post, runtime, session, setup } from "./runtime";
 
 const chosen = "ana@example.com";
 const guest = "lia@example.com";
-setup(undefined, undefined, chosen);
 
 const digest = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -46,37 +45,67 @@ async function previousRelease(inviteToken: string) {
   };
 }
 
-test("an owner recorded under another email loses entry without a transfer, a deletion or a new way in", async () => {
-  const inviteToken = randomBytes(32).toString("base64url");
-  const records = await previousRelease(inviteToken);
-  const before = await records();
-  expect(before).toHaveLength(2);
+describe("the chosen address has no account", () => {
+  setup(undefined, undefined, chosen);
 
-  const former = session(await post("/api/auth/sign-in/email", login));
-  expect(await (await get("/api/app/me", former)).json()).toMatchObject({ organizations: [] });
-  for (const path of ["members", "channels", "channels/first/messages"]) {
-    expect((await get(`/api/app/organizations/old/${path}`, former)).status).toBe(404);
-  }
-  const live = await fetch(new URL("/api/app/organizations/old/live", local), { headers: { cookie: former, origin } });
-  expect(live.status).toBe(404);
-  const invited = await post(
-    "/api/app/organizations/old/invitations",
-    { email: "rui@example.com" },
-    { cookie: former },
-  );
-  expect(invited.status).toBe(404);
-  expect((await post("/api/app/organizations", { name: "Another" }, { cookie: former })).status).toBe(403);
+  test("an owner recorded under another email loses entry without a transfer, a deletion or a new way in", async () => {
+    const inviteToken = randomBytes(32).toString("base64url");
+    const records = await previousRelease(inviteToken);
+    const before = await records();
+    expect(before).toHaveLength(2);
 
-  // The chosen address gets nothing from the old owner's link, nor from its own token while accounts exist.
-  const arriving = { name: "Ana", email: chosen, password };
-  expect((await post("/api/auth/invite-claim", { ...arriving, token: inviteToken })).status).toBe(401);
-  expect((await post("/api/auth/owner-claim", { ...arriving, token: owner.token })).status).toBe(409);
-  expect(await (await fetch(new URL("/api/instance", local))).json()).toMatchObject({ ownerClaim: false });
+    const former = session(await post("/api/auth/sign-in/email", login));
+    expect(await (await get("/api/app/me", former)).json()).toMatchObject({ organizations: [] });
+    for (const path of ["members", "channels", "channels/first/messages"]) {
+      expect((await get(`/api/app/organizations/old/${path}`, former)).status).toBe(404);
+    }
+    const live = await fetch(new URL("/api/app/organizations/old/live", local), {
+      headers: { cookie: former, origin },
+    });
+    expect(live.status).toBe(404);
+    const invited = await post(
+      "/api/app/organizations/old/invitations",
+      { email: "rui@example.com" },
+      { cookie: former },
+    );
+    expect(invited.status).toBe(404);
+    expect((await post("/api/app/organizations", { name: "Another" }, { cookie: former })).status).toBe(403);
 
-  const member = session(await post("/api/auth/sign-in/email", { email: guest, password }));
-  expect(await (await get("/api/app/me", member)).json()).toMatchObject({
-    organizations: [{ id: "old", role: "member" }],
+    const arriving = { name: "Ana", email: chosen, password };
+    expect((await post("/api/auth/invite-claim", { ...arriving, token: inviteToken })).status).toBe(401);
+    expect((await post("/api/auth/owner-claim", { ...arriving, token: owner.token })).status).toBe(409);
+    expect(await (await fetch(new URL("/api/instance", local))).json()).toMatchObject({ ownerClaim: false });
+
+    const member = session(await post("/api/auth/sign-in/email", { email: guest, password }));
+    expect(await (await get("/api/app/me", member)).json()).toMatchObject({
+      organizations: [{ id: "old", role: "member" }],
+    });
+    expect((await post("/api/app/organizations", { name: "Another" }, { cookie: member })).status).toBe(403);
+    expect(await records()).toEqual(before);
   });
-  expect((await post("/api/app/organizations", { name: "Another" }, { cookie: member })).status).toBe(403);
-  expect(await records()).toEqual(before);
+});
+
+describe("the chosen address belongs to a member", () => {
+  setup(undefined, undefined, guest);
+
+  test("the member keeps their role and creates no workspace", async () => {
+    const records = await previousRelease(randomBytes(32).toString("base64url"));
+    const before = await records();
+    const member = session(await post("/api/auth/sign-in/email", { email: guest, password }));
+
+    const created = await post("/api/app/organizations", { name: "Another" }, { cookie: member });
+    expect(created.status).toBe(403);
+    const invited = await post(
+      "/api/app/organizations/old/invitations",
+      { email: "rui@example.com" },
+      { cookie: member },
+    );
+    expect(invited.status).toBe(403);
+    const claimed = await post("/api/auth/owner-claim", { name: "Lia", email: guest, password, token: owner.token });
+    expect(claimed.status).toBe(409);
+    expect(await (await get("/api/app/me", member)).json()).toMatchObject({
+      organizations: [{ id: "old", role: "member" }],
+    });
+    expect(await records()).toEqual(before);
+  });
 });
