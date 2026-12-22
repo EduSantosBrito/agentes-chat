@@ -1,5 +1,7 @@
 import type { OrgSummary } from "@agenteschat/client";
+import type { ChannelAgentState, Turn } from "@/pages/team-chat/agent-chat/api";
 import type { TeamChannel, TeamMessage } from "@/pages/team-chat/api";
+import type { Agent } from "@/pages/team-chat/assistants/api";
 import { ENG_ID, GENERAL_ID, NOW, ORG_ID } from "../fake-api";
 
 export const team: OrgSummary = {
@@ -8,6 +10,29 @@ export const team: OrgSummary = {
   role: "owner",
   teamChat: { generalChannelId: GENERAL_ID },
 };
+
+export const agentTeam: OrgSummary = { ...team, teamChat: { generalChannelId: GENERAL_ID, agentChat: true } };
+export const intern: Agent = {
+  id: "intern",
+  name: "Estagiário",
+  instructions: "Answer in two sentences.",
+  memory: "The launch moved to May.",
+  provider: "manual",
+};
+
+export function turn(id: string, text: string, reply: string | null = null): Turn {
+  return { id, text, reply, status: reply === null ? "pending" : "done", createdAt: NOW.toISOString() };
+}
+
+/** What the server holds for agent chat. A test changes it as the server would. */
+export type AgentChatData = { agents: Agent[]; general: ChannelAgentState; turns: Turn[] };
+
+export function readAgentChat({ agents, general, turns }: AgentChatData, { pathname }: URL) {
+  const root = `/api/app/organizations/${ORG_ID}`;
+  if (pathname === `${root}/assistants`) return Response.json({ agents, runs: [], routines: [] });
+  if (pathname === `${root}/agent-chat/channels/${GENERAL_ID}`) return Response.json(general);
+  if (pathname === `${root}/agent-chat/private/${intern.id}`) return Response.json({ turns });
+}
 
 export function line(seq: number, text: string, userId = "u-joao"): TeamMessage {
   return {

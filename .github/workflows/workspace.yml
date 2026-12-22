@@ -104,6 +104,8 @@ jobs:
           OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
           OWNER_CLAIM_SHA256: ${{ secrets.OWNER_CLAIM_SHA256 }}
           ALCHEMY_STATE_PASSPHRASE: ${{ secrets.ALCHEMY_STATE_PASSPHRASE }}
+          # Optional. Without it, agent chat is off. Remote command jobs stay off either way: BOAT_ENABLED is false.
+          BOAT_API_KEY: ${{ secrets.BOAT_API_KEY }}
           ALCHEMY_TELEMETRY_DISABLED: "1"
         run: bash scripts/deploy.sh
       - name: Check the live site

@@ -272,3 +272,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0324](0324-worker-team-chat.md) | A private team on the Worker: invitations, shared history and hibernating WebSockets (accepted) |
 | [0325](0325-worker-private-execution.md) | Private drafts, local execution, shared files and optional disposable machines (accepted) |
 | [0326](0326-worker-release-from-github-actions.md) | Worker releases run only in GitHub Actions: a protected `production` environment, application secrets that Infisical syncs into it, and Alchemy state in its own Cloudflare Worker (accepted) |
+| [0327](0327-worker-codex-chat.md) | Codex answers in the Worker's team chat on the owner's Boat account: only the owner asks, in private or by mentioning a channel's agent, with proxied credentials and a closed network; off without `BOAT_API_KEY` (accepted) |

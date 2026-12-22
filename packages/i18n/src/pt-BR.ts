@@ -837,6 +837,67 @@ export const ptBR = {
     routineTime: "Todo dia às {{time}} UTC",
     noRoutines: "Você ainda não tem rotinas diárias.",
   },
+  agentChat: {
+    channelAgent: "Agente do canal",
+    mention: "Mencionar @{{handle}}",
+    readsRecent: "Lê as mensagens recentes quando mencionado",
+    readsMention: "Lê apenas a mensagem que o menciona",
+    notConnected:
+      "Só o proprietário da área de trabalho pode receber respostas de @{{handle}}. Você pode lê-las aqui, mas suas menções são enviadas como mensagens comuns.",
+    checkFailed: "Não foi possível verificar o agente deste canal. Por enquanto, as menções não terão resposta.",
+    wait: "Aguarde a resposta atual antes de mencionar @{{handle}} novamente.",
+    author: "{{agent}} · a pedido de {{person}}",
+    working: "O agente está preparando uma resposta",
+    failed: "O agente não conseguiu responder. Mencione-o novamente para tentar outra vez.",
+    allowTitle: "Pedir uma resposta de @{{handle}}?",
+    allowSend: "Permitir e enviar",
+    publicReply: "Todos em #{{channel}} veem sua mensagem e a resposta. A resposta é publicada sem revisão.",
+    sendsRecent:
+      "Até 12 mensagens de texto recentes, enviadas aqui desde que o agente foi adicionado, acompanham cada pedido.",
+    sendsMention: "O agente recebe apenas a mensagem que o menciona, não o restante da conversa.",
+    memoryOut: "A memória e as conversas particulares do agente nunca são usadas aqui.",
+    machine:
+      "O Codex pode executar código em uma máquina temporária do Boat com acesso restrito à rede. O Boat e a OpenAI recebem o que você envia, então não inclua senhas nem chaves.",
+    cost: "Cada resposta usa sua própria conexão com o Boat. O tempo de máquina e o uso de IA podem ser cobrados nela.",
+    askAgain: "Sua escolha vale até você recarregar a página ou o agente mudar.",
+    busy: "Outra resposta ainda está em andamento. Aguarde a conclusão e tente novamente.",
+    disconnected:
+      "A conexão do proprietário da área de trabalho com o Boat não está disponível, então o agente não pode responder.",
+    changed: "Este agente mudou ou foi removido. Confira e tente novamente.",
+    limit: "Você atingiu o limite de respostas de agentes de hoje. Tente novamente amanhã.",
+    none: "Este canal não tem um agente.",
+    howTo:
+      "Quando o proprietário da área de trabalho começa uma mensagem com @{{handle}}, todos em #{{channel}} podem ver a resposta.",
+    connected:
+      "Só você, como proprietário da área de trabalho, pode pedir respostas. Elas usam sua conexão com o Boat.",
+    change: "Alterar agente",
+    remove: "Remover do canal",
+    removeConfirm: "Remover @{{handle}} de #{{channel}}? As mensagens já publicadas continuarão no canal.",
+    needAgent: "Crie um agente em Meus agentes antes de adicioná-lo a este canal.",
+    agent: "Agente",
+    handle: "Nome para mencionar",
+    handleHelp: "Até 40 letras, números, hífens ou sublinhados, sem espaços.",
+    follow: "Acompanhar a conversa",
+    followHelp:
+      "Sua menção também envia até 12 mensagens de texto recentes. O agente nunca responde sem que você o mencione.",
+    shares:
+      "Uma cópia das instruções de {{agent}} vai para a IA sempre que você o menciona aqui. Todos no canal veem as respostas, então não inclua detalhes particulares. A memória e suas conversas particulares não são compartilhadas. Para usar edições futuras, salve aqui novamente.",
+    publish: "Salvar em #{{channel}}",
+    chat: "Conversar",
+    chatWith: "Conversar com {{name}}",
+    privateChat: "Conversa particular",
+    deskPrivacy:
+      "Só você vê seus pedidos, rascunhos e conversas particulares. A equipe vê as respostas que você aprovar e todas as respostas dos agentes dos canais.",
+    chatPrivacy: "Só você vê esta conversa na área de trabalho.",
+    privateSends:
+      "As instruções e a memória do agente e suas mensagens recentes nesta conversa acompanham cada mensagem.",
+    privateAskAgain: "Sua escolha vale até você recarregar a página.",
+    allowChat: "Permitir e começar",
+    emptyChat: "Envie uma mensagem para {{name}} para começar.",
+    messageTo: "Mensagem para {{name}}",
+    privateFailed: "{{name}} não conseguiu responder.",
+    reuse: "Usar esta mensagem novamente",
+  },
   teamChat: {
     standardHelp:
       "Execute apenas comandos de confiança. A máquina do Boat tem acesso à internet e as portas que você abrir podem ficar públicas. O comando para após 10 segundos.",

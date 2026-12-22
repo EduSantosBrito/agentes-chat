@@ -12,7 +12,7 @@ export type Message = {
   createdAt: string;
 };
 
-type HistoryRow = Message & { agentName: string | null } & (
+type HistoryRow = Message & { agentName: string | null; automatic: 0 | 1 } & (
     | { fileId: null; fileName: null; fileSize: null }
     | { fileId: string; fileName: string; fileSize: number }
   );
@@ -69,7 +69,7 @@ export async function hasChannel(db: Database, orgId: string, channelId: string)
 
 export async function history(db: Database, orgId: string, channelId: string, before = Number.MAX_SAFE_INTEGER) {
   const { results } = await db
-    .prepare(`SELECT ${messageColumns}, agent_name AS agentName,
+    .prepare(`SELECT ${messageColumns}, agent_name AS agentName, automatic,
       files.id AS fileId, files.name AS fileName, files.size AS fileSize
     FROM messages LEFT JOIN files ON files.org_id = messages.org_id AND files.id = messages.file_id
     WHERE messages.org_id = ? AND channel_id = ? AND seq < ? ORDER BY seq DESC LIMIT ?`)
@@ -78,9 +78,10 @@ export async function history(db: Database, orgId: string, channelId: string, be
   const messages = results
     .slice(0, pageSize)
     .reverse()
-    .map(({ agentName, fileId, fileName, fileSize, ...message }) => ({
+    .map(({ agentName, automatic, fileId, fileName, fileSize, ...message }) => ({
       ...message,
       ...(agentName === null ? {} : { agentName }),
+      ...(automatic === 1 ? { automatic: true as const } : {}),
       ...(fileId === null ? {} : { attachment: { id: fileId, name: fileName, size: fileSize } }),
     }));
   return { messages, hasMore: results.length > pageSize };

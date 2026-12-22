@@ -40,6 +40,17 @@
   overscroll-behavior: contain;
 }
 
+.team-chat__dock {
+  flex: 1;
+  min-width: 0;
+}
+
+.team-chat__hint {
+  flex: 1 1 0;
+  min-width: min(100%, var(--dialog-sm) / 2);
+  align-self: center;
+}
+
 .team-chat__center {
   display: flex;
   justify-content: center;

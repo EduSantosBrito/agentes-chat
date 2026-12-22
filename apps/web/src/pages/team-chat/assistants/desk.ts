@@ -7,6 +7,7 @@ export type View =
   | { kind: "inbox" | "profiles" | "routines" | "schedule" }
   | { kind: "profile"; id?: string }
   | { kind: "request"; agentId?: string }
+  | { kind: "chat"; agentId: string }
   | { kind: "run"; id: string };
 
 type Action = "save" | "delete" | "handoff" | "publish" | "cancel";

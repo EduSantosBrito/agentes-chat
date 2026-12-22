@@ -88,10 +88,14 @@ export function registerAssistants(app: Hono<Bindings>) {
   });
 
   app.delete(`${base}/assistants/:agentId`, async (c) => {
-    const deleted = await c.env.DB.prepare(`DELETE FROM assistants WHERE ${scope} AND id=?3`)
-      .bind(...owner(c), c.req.param("agentId"))
-      .run();
-    return deleted.meta.changes ? c.json({ ok: true }) : c.notFound();
+    const key = [...owner(c), c.req.param("agentId")];
+    const [deleted] = await c.env.DB.batch([
+      c.env.DB.prepare(`DELETE FROM assistants WHERE ${scope} AND id=?3`).bind(...key),
+      // Its private chat goes with it. The emptied rows still count toward that day's limit.
+      c.env.DB.prepare(`UPDATE agent_turns SET text='',reply=NULL WHERE ${scope} AND agent_id=?3`).bind(...key),
+    ]);
+    // It may have been a channel's agent, which everyone there sees.
+    return deleted?.meta.changes ? changed(c) : c.notFound();
   });
 
   app.post(`${base}/runs`, async (c) => {

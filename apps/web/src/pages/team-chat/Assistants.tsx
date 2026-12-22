@@ -1,3 +1,4 @@
+import type { User } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { clockAt } from "@agenteschat/client/lib/format";
 import { excerpt } from "@agenteschat/client/lib/text";
@@ -8,6 +9,7 @@ import {
   DialogBody,
   Disclosure,
   EmptyState,
+  Fill,
   Icon,
   ListRow,
   Locked,
@@ -17,19 +19,23 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingList } from "@/components/Loading";
+import type { Consent } from "./agent-chat/api";
+import { PrivateChat } from "./agent-chat/PrivateChat";
 import { channelsKey, type TeamChannel, teamApi } from "./api";
 import { assistantsKey, type DeskData, type Run } from "./assistants/api";
 import { type Desk, useDesk, type View } from "./assistants/desk";
 import { Profile, RequestForm, Routines } from "./assistants/Forms";
 import { RunDetails } from "./assistants/RunDetails";
 
-type Props = { orgId: string; channel: TeamChannel; close: () => void };
+/** Present when agent chat is on. Only the workspace owner receives `connected: true`. */
+type AgentChat = { connected: boolean; user: User; consent: Consent };
+type Props = { orgId: string; channel: TeamChannel; close: () => void; agentChat?: AgentChat };
 
 export function Assistants(props: Props) {
   return <DeskDialog key={`${props.orgId}/${props.channel.id}`} {...props} />;
 }
 
-function DeskDialog({ orgId, channel, close }: Props) {
+function DeskDialog({ orgId, channel, close, agentChat }: Props) {
   const { t } = useTranslation();
   const desk = useDesk(orgId);
   const { view } = desk;
@@ -39,10 +45,12 @@ function DeskDialog({ orgId, channel, close }: Props) {
   const back: View =
     view.kind === "schedule"
       ? { kind: "routines" }
-      : view.kind === "profile" && query.data?.agents.length
+      : (view.kind === "profile" || view.kind === "chat") && query.data?.agents.length
         ? { kind: "profiles" }
         : { kind: "inbox" };
+  const talking = view.kind === "chat" ? query.data?.agents.find((agent) => agent.id === view.agentId) : undefined;
   const headings = {
+    chat: talking?.name,
     inbox: undefined,
     profiles: t("assistantDesk.profiles"),
     profile: view.kind === "profile" && view.id ? t("contextMenu.editAgent") : t("shell.createAgent"),
@@ -56,7 +64,11 @@ function DeskDialog({ orgId, channel, close }: Props) {
       open
       title={t("assistantDesk.title")}
       subtitle={headings[view.kind]}
-      description={t("assistantDesk.privacy")}
+      description={
+        view.kind === "chat"
+          ? t("agentChat.chatPrivacy")
+          : t(agentChat ? "agentChat.deskPrivacy" : "assistantDesk.privacy")
+      }
       onOpenChange={close}
       actions={
         view.kind !== "inbox" && (
@@ -66,14 +78,26 @@ function DeskDialog({ orgId, channel, close }: Props) {
         )
       }
     >
-      <Locked when={!!desk.pending}>
-        <DialogBody key={view.kind} style={{ overflowWrap: "anywhere" }}>
-          {query.isPending && <LoadingList count={3} />}
-          {query.isError && <ErrorState error={query.error} onRetry={query.refetch} />}
-          {query.data && <Page desk={desk} data={query.data} channel={channel} destination={destination} />}
-          {desk.error && <Alert>{errorText(t, desk.error)}</Alert>}
-        </DialogBody>
-      </Locked>
+      {talking && agentChat ? (
+        <PrivateChat key={talking.id} orgId={orgId} user={agentChat.user} agent={talking} consent={agentChat.consent} />
+      ) : (
+        <Locked when={!!desk.pending}>
+          <DialogBody key={view.kind} style={{ overflowWrap: "anywhere" }}>
+            {query.isPending && <LoadingList count={3} />}
+            {query.isError && <ErrorState error={query.error} onRetry={query.refetch} />}
+            {query.data && (
+              <Page
+                desk={desk}
+                data={query.data}
+                channel={channel}
+                destination={destination}
+                chats={!!agentChat?.connected}
+              />
+            )}
+            {desk.error && <Alert>{errorText(t, desk.error)}</Alert>}
+          </DialogBody>
+        </Locked>
+      )}
     </Dialog>
   );
 }
@@ -83,11 +107,13 @@ function Page({
   data,
   channel,
   destination,
+  chats,
 }: {
   desk: Desk;
   data: DeskData;
   channel: TeamChannel;
   destination: (id: string) => TeamChannel | undefined;
+  chats: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { view, go } = desk;
@@ -102,6 +128,7 @@ function Page({
     if (view.id && !agent) return <Alert>{t("common.gone")}</Alert>;
     return <Profile desk={desk} agent={agent} />;
   }
+  if (view.kind === "chat") return <Alert>{t("common.gone")}</Alert>;
   if (!agents.length)
     return (
       <EmptyState size="panel" icon="agent" actions={create}>
@@ -114,13 +141,26 @@ function Page({
         <Row justify="end">{create}</Row>
         <Stack gap={1}>
           {agents.map((agent) => (
-            <ListRow
-              key={agent.id}
-              title={agent.name}
-              meta={t(`assistantDesk.${agent.provider}`)}
-              trailing={<Icon name="chevronRight" />}
-              onClick={() => go({ kind: "profile", id: agent.id })}
-            />
+            <Row key={agent.id} gap={2}>
+              <Fill>
+                <ListRow
+                  title={agent.name}
+                  meta={t(`assistantDesk.${agent.provider}`)}
+                  trailing={<Icon name="chevronRight" />}
+                  onClick={() => go({ kind: "profile", id: agent.id })}
+                />
+              </Fill>
+              {chats && (
+                <Button
+                  size="sm"
+                  icon="message"
+                  aria-label={t("agentChat.chatWith", { name: agent.name })}
+                  onClick={() => go({ kind: "chat", agentId: agent.id })}
+                >
+                  {t("agentChat.chat")}
+                </Button>
+              )}
+            </Row>
           ))}
         </Stack>
       </>
@@ -163,12 +203,18 @@ function Page({
   );
   const closed = (run: Run) => run.status === "published" || run.status === "cancelled";
   const history = runs.filter(closed);
+  const only = agents.length === 1 ? agents[0] : undefined;
   return (
     <>
       <Row wrap gap={2}>
         <Button variant="primary" icon="plus" onClick={() => go({ kind: "request" })}>
           {t("assistantDesk.newRequest")}
         </Button>
+        {chats && (
+          <Button icon="message" onClick={() => go(only ? { kind: "chat", agentId: only.id } : { kind: "profiles" })}>
+            {t("agentChat.privateChat")}
+          </Button>
+        )}
         <Button onClick={() => go({ kind: "profiles" })}>{t("assistantDesk.profiles")}</Button>
         <Button onClick={() => go({ kind: "routines" })}>{t("shell.routines")}</Button>
       </Row>

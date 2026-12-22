@@ -63,7 +63,7 @@ export function setup(
               SOURCE_URL: { type: "text", value: "https://example.com/source" },
               BOAT_ENABLED: { type: "text", value: boat?.enabled ? "true" : "false" },
               BOAT_NETWORK: { type: "text", value: boat?.network ?? "deny" },
-              ...(boat?.key ? { BOAT_API_KEY: { type: "text" as const, value: boat.key } } : {}),
+              ...(boat?.key !== undefined ? { BOAT_API_KEY: { type: "text" as const, value: boat.key } } : {}),
               PUBLIC_URL: { type: "text", value: origin },
               OWNER_EMAIL: { type: "text", value: ownerEmail },
               AGENTES_SECRET: { type: "text", value: randomBytes(48).toString("hex") },

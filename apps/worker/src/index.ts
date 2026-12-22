@@ -15,6 +15,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 import type { WorkerEnv } from "../alchemy.run";
+import { registerAgentChat, sweepAgentChat } from "./agent-chat";
 import { dueRoutines, registerAssistants, registerRunner } from "./assistants";
 import { authentication } from "./auth";
 import type { Bindings } from "./bindings";
@@ -194,6 +195,7 @@ registerDocuments(app);
 registerBoat(app);
 registerFiles(app);
 registerAssistants(app);
+registerAgentChat(app);
 
 app.get("/api/app/organizations/:id/live", async (c) => {
   if (c.req.header("origin") !== c.env.PUBLIC_URL)
@@ -289,6 +291,7 @@ export default {
       dueRoutines(env, event.scheduledTime),
       sweepFiles(env),
       sweepBoat(env),
+      sweepAgentChat(env),
     ]);
     const failures = results.flatMap((result) => (result.status === "rejected" ? [result.reason] : []));
     if (failures.length) throw new AggregateError(failures, "Scheduled workspace maintenance failed");

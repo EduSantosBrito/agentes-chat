@@ -93,6 +93,7 @@ references to other secrets:
 
 Keep nothing else in `/app`, and do not add secret imports to it. The sync sends every secret in the folder, including
 imported ones. Limit who can edit `/app`, because the sync copies each change to production's GitHub environment.
+The optional `BOAT_API_KEY` stays in its own folder, `/app/boat`. See [Turn on Codex chat](#turn-on-codex-chat).
 
 ## Prepare GitHub
 
@@ -156,7 +157,8 @@ matches every name.
 
    Expect five secrets: `AGENTES_SECRET`, `ALCHEMY_STATE_PASSPHRASE`, `CLOUDFLARE_API_TOKEN`, `OWNER_CLAIM_SHA256`, and
    `OWNER_EMAIL`. Compare the update times of the four from Infisical with the last sync.
-   Expect the variable `CLOUDFLARE_ACCOUNT_ID`.
+   Expect the variable `CLOUDFLARE_ACCOUNT_ID`. [Codex chat](#turn-on-codex-chat) adds the
+   secret `BOAT_API_KEY` when you turn it on.
    If `CLOUDFLARE_API_TOKEN` is missing, turn on **Disable Secret Deletion**, then add the token again.
 
 ### Change or remove a synced secret
@@ -263,20 +265,37 @@ delete data.
 
 To recover from a mismatch, set the current owner's address in Infisical, wait for the sync, and deploy again.
 
+## Turn on Codex chat
+
+Codex chat is off until `BOAT_API_KEY` reaches the `production` environment. **The key is the only switch**: the next release after
+the sync turns chat on for the workspace owner. Sync it only when you want chat. There is no flag to set.
+
+1. Read [what the Boat account needs](CODEX.md#check-the-boat-account) and [what the key can do](CODEX.md#know-what-the-key-can-do).
+   The existing service key works. A restricted one is safer.
+2. In Infisical, keep the key as `BOAT_API_KEY` in `prod`, folder `/app/boat`, with nothing else in that folder.
+   Store the plain key, not JSON. Never put it in `/app`.
+3. Add a second Secret Sync with `/app/boat` as its **Secret Path**. Use the existing GitHub Connection and the same options as
+   [the first one](#sync-the-application-secrets-to-github). **Turn on Disable Secret Deletion before its first sync.**
+   Without it, this sync deletes the other production secrets. Do not change the `/app` sync.
+4. List the secret names in GitHub again. Expect `BOAT_API_KEY` next to the five from before.
+5. [Back up and deploy](#deploy-and-check-the-workspace), then [run the first test](CODEX.md#run-the-first-test).
+   No release has tested this path with a real Boat account yet.
+
+A missing or empty key does not stop a release. It only leaves chat off. A key with a space or a line break stops the release
+before anything changes.
+
+To turn chat off, stop asking and wait until no request is pending and no VM remains in Boat. Without the key, the Worker cannot
+delete a VM. Then delete the `/app/boat` sync, delete `BOAT_API_KEY` from the `production` environment by hand, and deploy.
+Deleting it only in Infisical leaves the copy in GitHub, and chat stays on. Saved messages stay.
+
 ## Enable ephemeral VMs only if approved
 
-Boat is off. The deploy job sets `BOAT_ENABLED=false` and `BOAT_NETWORK=deny`, so every release turns Boat off. No GitHub
-variable changes these values, and the sync from `/app` does not include `/app/boat`.
+[Remote tasks](BOAT.md) are off. The deploy job sets `BOAT_ENABLED=false` and `BOAT_NETWORK=deny`, so every release keeps them off.
+No GitHub variable changes these values. **Remote tasks and Codex chat exclude each other**: `BOAT_ENABLED=true` turns chat off.
 
-To allow paid VM jobs, get approval for a pull request that changes these values in the workflow and passes `BOAT_API_KEY`
-to the deploy step. Before you merge it:
-
-1. Store a dedicated Boat service key as `BOAT_API_KEY` in `/app/boat`, in the same Infisical environment.
-   Do not put it in `/app`.
-2. Create a second Secret Sync with `/app/boat` as its **Secret Path**. Use the same destination and options as
-   [the first one](#sync-the-application-secrets-to-github), with **Disable Secret Deletion** on.
-   Without that option, this sync deletes the other production secrets.
-3. Confirm that `BOAT_API_KEY` appears in the `production` environment.
+To allow paid VM jobs, get approval for a pull request that changes these values in the workflow. Before you merge it, sync
+`BOAT_API_KEY` as in [the previous section](#turn-on-codex-chat), and check that the key has the
+[actions that tasks need](BOAT.md#configure-the-service-key). If chat was on, wait until no VM remains.
 
 Choose a network policy before enabling jobs:
 
@@ -291,10 +310,9 @@ Choose a network policy before enabling jobs:
 Run the offline check with the same two values and verify them in its output. Then merge and deploy.
 Never use a personal model credential. Do not submit tokens or private configuration in commands.
 
-To disable Boat, first stop new jobs and confirm that no VMs remain in Boat. Restore
-`BOAT_ENABLED=false` in the workflow and deploy before revoking the service key. Then delete the Boat sync and the copy of
-`BOAT_API_KEY` in GitHub. The Worker requires both the flag and the key to create a VM.
-Local development rejects `true`.
+To disable these tasks, first stop new jobs and confirm that no VMs remain in Boat. Restore `BOAT_ENABLED=false` in the workflow.
+If the key is still in the `production` environment, that release turns Codex chat on. To keep both off, also remove the key as
+in [the previous section](#turn-on-codex-chat) before you deploy. Local development rejects `BOAT_ENABLED=true`.
 
 ## Back up the workspace
 

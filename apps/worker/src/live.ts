@@ -1,8 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
 import type { WorkerEnv } from "../alchemy.run";
+import { advanceTurn } from "./agent-chat-turns";
 import { broadcast, type Hint } from "./broadcast";
 
-export class TeamLive extends DurableObject {
+/** One object per workspace holds its sockets. One more per agent request carries that request to its end. */
+export class TeamLive extends DurableObject<WorkerEnv> {
   override fetch(request: Request) {
     const { 0: client, 1: server } = new WebSocketPair();
     const scoped = new URL(request.url).searchParams.get("topics") === "1";
@@ -22,6 +24,20 @@ export class TeamLive extends DurableObject {
     return broadcast(this.ctx.getWebSockets(), (socket) =>
       hint === "messages" && this.ctx.getTags(socket).includes("topics") ? hint : "refresh",
     );
+  }
+
+  async runTurn(runId: string): Promise<void> {
+    await this.ctx.storage.put("turn", runId);
+    await this.ctx.storage.setAlarm(Date.now());
+  }
+
+  override async alarm() {
+    const runId = await this.ctx.storage.get<string>("turn");
+    if (!runId) return;
+    const { wait, posted } = await advanceTurn(this.env, runId);
+    if (wait === null) await this.ctx.storage.deleteAll();
+    else await this.ctx.storage.setAlarm(Date.now() + wait);
+    if (posted) await notifyTeam(this.env, posted, "messages");
   }
 }
 

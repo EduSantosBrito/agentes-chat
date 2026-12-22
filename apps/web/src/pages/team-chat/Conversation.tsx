@@ -18,6 +18,18 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingConversation } from "@/components/Loading";
 import { useTextLimit } from "@/hooks/useTextLimit";
+import {
+  agentChatApi,
+  askErrorText,
+  type ChannelAgent,
+  type ChannelAgentState,
+  type Consent,
+  callsAgent,
+  channelAgentKey,
+  type Turn,
+  type useChannelAgent,
+} from "./agent-chat/api";
+import { AskChannelAgent } from "./agent-chat/Terms";
 import { messagesKey, type TeamChannel, type TeamMessage, teamApi, useTeamMessages } from "./api";
 import { Download, useAttachment } from "./Files";
 
@@ -28,7 +40,8 @@ export function Conversation({
   channel,
   members,
   userId,
-}: ConversationProps & { members: Member[]; userId: string }) {
+  latest: turn,
+}: ConversationProps & { members: Member[]; userId: string; latest?: Turn }) {
   const { t, i18n } = useTranslation();
   const recent = useTeamMessages(orgId, channel.id);
   const own = (message: TeamMessage) => !message.agentName && message.userId === userId;
@@ -85,7 +98,9 @@ export function Conversation({
         {rows.map((message) => {
           const member = members.find((m) => m.userId === message.userId);
           const person = member?.name ?? t("channel.unknownPerson");
-          const author = message.agentName ? t("teamChat.author", { agent: message.agentName, person }) : person;
+          const author = message.agentName
+            ? t(message.automatic ? "agentChat.author" : "teamChat.author", { agent: message.agentName, person })
+            : person;
           return (
             <Message
               key={message.id}
@@ -101,6 +116,14 @@ export function Conversation({
               own={own(message)}
               time={<time dateTime={message.createdAt}>{clock.format(new Date(message.createdAt))}</time>}
               meta={formatFullDate(i18n.language, message.createdAt)}
+              foot={
+                turn?.id === message.id &&
+                turn.status !== "done" && (
+                  <span role={turn.status === "failed" ? "alert" : "status"}>
+                    {t(turn.status === "failed" ? "agentChat.failed" : "agentChat.working")}
+                  </span>
+                )
+              }
             >
               {message.text && <MessageText>{message.text}</MessageText>}
               {message.attachment && <Download orgId={orgId} file={message.attachment} />}
@@ -126,24 +149,63 @@ export function Conversation({
   );
 }
 
+type Draft = { text: string; id?: string; linkId?: string };
+type Sending = { channelId: string; id: string; text: string; linkId?: string };
+
 // Keep each channel's draft until the server answers. A retry of unchanged text reuses the same id.
-export function TeamComposer({ orgId, channel }: ConversationProps) {
+export function TeamComposer({
+  orgId,
+  channel,
+  userId,
+  assistant,
+  consent,
+}: ConversationProps & { userId: string; assistant: ReturnType<typeof useChannelAgent>; consent: Consent }) {
   const { t } = useTranslation();
   const cache = useQueryClient();
-  const [drafts, setDrafts] = useState<Record<string, { text: string; id?: string }>>({});
-  const draft = drafts[channel.id];
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [asking, setAsking] = useState<{ channelId: string; agent: ChannelAgent; text: string } | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const agent = assistant.data?.agent;
+  const connected = assistant.data?.connected;
+  const turn = assistant.data?.latest;
+  const saved = drafts[channel.id];
+  // The server may have it already, when only the answer to sending it was lost.
+  const draft = saved?.id && saved.id === turn?.id ? undefined : saved;
   const value = draft?.text ?? "";
+  const setText = (text: string) => setDrafts({ ...drafts, [channel.id]: { text } });
   const limit = useTextLimit(4000);
   const attachment = useAttachment(orgId, channel);
   const send = useMutation({
     meta: { silent: true },
-    mutationFn: ({ channelId, ...body }: Pick<TeamMessage, "channelId" | "id" | "text">) =>
-      teamApi.send(orgId, channelId, body),
-    onSuccess: ({ message }) => {
-      setDrafts((all) => ({ ...all, [message.channelId]: { text: "" } }));
-      void cache.invalidateQueries({ queryKey: messagesKey(orgId, message.channelId) });
+    mutationFn: async ({ channelId, linkId, id, text }: Sending) => {
+      if (linkId) return agentChatApi(orgId).ask(id, text, { kind: "channel", channelId, linkId });
+      await teamApi.send(orgId, channelId, { id, text });
+    },
+    onSuccess: (latest, { channelId }) => {
+      setDrafts((all) => ({ ...all, [channelId]: { text: "" } }));
+      if (latest)
+        cache.setQueryData<ChannelAgentState>(
+          channelAgentKey(orgId, userId, channelId),
+          (state) => state && { ...state, latest },
+        );
+      void cache.invalidateQueries({ queryKey: messagesKey(orgId, channelId) });
+    },
+    onSettled: (_turn, error, { channelId, linkId }) => {
+      if (!linkId) return;
+      void cache.invalidateQueries({ queryKey: channelAgentKey(orgId, userId, channelId) });
+      if (error) void cache.invalidateQueries({ queryKey: messagesKey(orgId, channelId) });
     },
   });
+  const submit = (text: string, linkId?: string) => {
+    // Another agent is another request. An ordinary message may take over the id of one that never got an answer.
+    const id = draft?.id && (!linkId || draft.linkId === linkId) ? draft.id : crypto.randomUUID();
+    setDrafts({ ...drafts, [channel.id]: { text: value, id, linkId } });
+    send.mutate({ id, text, channelId: channel.id, linkId });
+  };
+  const calls = !!agent && !!connected && callsAgent(value, agent.handle);
+  const waiting = calls && turn?.status === "pending";
+  // Until the channel's agent is known, a mention would go out as an ordinary message that nobody answers.
+  const unknown = assistant.isLoading && value.trim().startsWith("@");
   const label = t("channel.composerLabel", { channel: channel.name });
   const failed = send.isError && send.variables.channelId === channel.id && send.variables.id === draft?.id;
   return (
@@ -151,6 +213,7 @@ export function TeamComposer({ orgId, channel }: ConversationProps) {
       <Locked when={send.isPending}>
         <Composer
           key={channel.id}
+          textareaRef={box}
           label={label}
           placeholder={label}
           sendLabel={t("channel.send")}
@@ -158,23 +221,91 @@ export function TeamComposer({ orgId, channel }: ConversationProps) {
           attachLabel={t("channel.attach")}
           onFiles={attachment.onFiles}
           value={value}
-          onChange={(text) => setDrafts({ ...drafts, [channel.id]: { text } })}
-          sendBlocked={overLimit(value, limit)}
-          notice={
-            failed ? (
-              <span role="alert">{errorText(t, send.error)}</span>
+          onChange={setText}
+          sendBlocked={overLimit(value, limit) || waiting || unknown}
+          mentions={
+            agent && connected
+              ? {
+                  listLabel: t("agentChat.channelAgent"),
+                  search: (query) =>
+                    /^@\S*$/.test(value) && agent.handle.toLowerCase().startsWith(query.normalize().toLowerCase())
+                      ? [
+                          {
+                            key: agent.id,
+                            insert: agent.handle,
+                            label: `@${agent.handle}`,
+                            description: agent.name,
+                            leading: <Avatar name={agent.name} kind="agent" size="sm" />,
+                          },
+                        ]
+                      : [],
+                }
+              : undefined
+          }
+          pills={
+            agent ? (
+              <>
+                {connected && (
+                  <Button
+                    size="sm"
+                    icon="at"
+                    wrap
+                    onClick={() => {
+                      if (!callsAgent(value, agent.handle)) setText(`@${agent.handle} ${value}`);
+                      box.current?.focus();
+                    }}
+                  >
+                    {t("agentChat.mention", { handle: agent.handle })}
+                  </Button>
+                )}
+                <span className="team-chat__hint small muted">
+                  {t(agent.follow ? "agentChat.readsRecent" : "agentChat.readsMention")}
+                  {!connected && ` · ${t("agentChat.notConnected", { handle: agent.handle })}`}
+                </span>
+              </>
             ) : (
-              limitShown(value, limit) && <LimitLine value={value} limit={limit} />
+              assistant.isError &&
+              !assistant.data && (
+                <>
+                  <span role="status" className="team-chat__hint small muted">
+                    {t("agentChat.checkFailed")}
+                  </span>
+                  <Button size="sm" loading={assistant.isFetching} onClick={() => assistant.refetch()}>
+                    {t("common.retry")}
+                  </Button>
+                </>
+              )
             )
           }
+          notice={
+            failed
+              ? send.variables.linkId
+                ? askErrorText(t, send.error)
+                : errorText(t, send.error)
+              : waiting
+                ? t("agentChat.wait", { handle: agent.handle })
+                : limitShown(value, limit) && <LimitLine value={value} limit={limit} />
+          }
           onSend={(text) => {
-            const id = draft?.id ?? crypto.randomUUID();
-            setDrafts({ ...drafts, [channel.id]: { text: value, id } });
-            send.mutate({ id, text, channelId: channel.id });
+            if (!calls) submit(text);
+            else if (consent.has(agent.id)) submit(text, agent.id);
+            else setAsking({ channelId: channel.id, agent, text });
           }}
         />
       </Locked>
       {attachment.dialog}
+      {asking?.channelId === channel.id && (
+        <AskChannelAgent
+          agent={asking.agent}
+          channel={channel}
+          close={() => setAsking(null)}
+          accept={() => {
+            consent.give(asking.agent.id);
+            setAsking(null);
+            submit(asking.text, asking.agent.id);
+          }}
+        />
+      )}
     </div>
   );
 }
