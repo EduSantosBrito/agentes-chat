@@ -31,10 +31,12 @@ export async function invite(env: WorkerEnv, orgId: string, email: string) {
   return { url: `${env.PUBLIC_URL}/owner#invite=${token}`, expiresAt: new Date(expires * 1000).toISOString() };
 }
 
-export async function pendingInvite(db: WorkerEnv["DB"], digest: string, email: string) {
-  return db
-    .prepare("SELECT org_id FROM invitations WHERE digest = ? AND email = ? AND expires_at > unixepoch()")
-    .bind(digest, email)
+/** The workspace a link opens. One issued under an owner who is not OWNER_EMAIL opens nothing. */
+export async function pendingInvite(env: WorkerEnv, digest: string, email: string) {
+  return env.DB.prepare(`SELECT i.org_id FROM invitations i
+      JOIN organizations o ON o.id = i.org_id JOIN "user" u ON u.id = o.owner_id
+      WHERE i.digest = ? AND i.email = ? AND i.expires_at > unixepoch() AND u.email = ?`)
+    .bind(digest, email, env.OWNER_EMAIL)
     .first<string>("org_id");
 }
 

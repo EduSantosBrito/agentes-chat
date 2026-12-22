@@ -31,6 +31,7 @@ export function setup(
     network?: "standard" | "deny";
     outbound: (request: import("miniflare").Request) => Promise<import("miniflare").Response>;
   },
+  ownerEmail = login.email,
 ) {
   beforeAll(async () => {
     const bundle = await Bun.build({
@@ -64,6 +65,7 @@ export function setup(
               BOAT_NETWORK: { type: "text", value: boat?.network ?? "deny" },
               ...(boat?.key ? { BOAT_API_KEY: { type: "text" as const, value: boat.key } } : {}),
               PUBLIC_URL: { type: "text", value: origin },
+              OWNER_EMAIL: { type: "text", value: ownerEmail },
               AGENTES_SECRET: { type: "text", value: randomBytes(48).toString("hex") },
               OWNER_CLAIM_SHA256: { type: "text", value: createHash("sha256").update(token).digest("hex") },
             },

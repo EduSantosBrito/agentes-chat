@@ -5,13 +5,14 @@ import { setSessionCookie } from "better-auth/cookies";
 import { constantTimeEqual } from "better-auth/crypto";
 import { z } from "zod";
 import type { WorkerEnv } from "../alchemy.run";
+import { emailAddress } from "./email";
 import { join, pendingInvite, tokenDigest } from "./invitations";
 import { notifyTeam } from "./live";
 
 const claim = z.object({
   token: z.string().regex(/^[A-Za-z0-9_-]{20,200}$/),
   name: z.string().trim().min(1).max(100),
-  email: z.email().max(254).toLowerCase(),
+  email: emailAddress,
   password: z.string().min(8).max(128),
 });
 
@@ -24,9 +25,12 @@ function registration<Path extends "/owner-claim" | "/invite-claim">(
     const { token, email, password, name } = ctx.body;
     const digest = tokenDigest(token);
     const { DB } = env;
-    const orgId = path === "/invite-claim" ? await pendingInvite(DB, digest, email) : null;
-    if (path === "/invite-claim" ? !orgId : !constantTimeEqual(digest, env.OWNER_CLAIM_SHA256))
-      throw new APIError("UNAUTHORIZED");
+    const orgId = path === "/invite-claim" ? await pendingInvite(env, digest, email) : null;
+    const allowed =
+      path === "/invite-claim"
+        ? orgId !== null
+        : constantTimeEqual(digest, env.OWNER_CLAIM_SHA256) && email === env.OWNER_EMAIL;
+    if (!allowed) throw new APIError("UNAUTHORIZED");
     if (nameIsPassword(name, password)) throw new APIError("BAD_REQUEST", { code: "NAME_IS_PASSWORD" });
 
     const hash = await ctx.context.password.hash(password);

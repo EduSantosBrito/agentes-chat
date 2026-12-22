@@ -20,9 +20,14 @@ test("desktop discovery, private first account, and the web session share one id
   expect((await post("/api/auth/sign-up/email", owner)).status).toBe(404);
   expect((await post(claim, { ...owner, token: randomBytes(32).toString("hex") })).status).toBe(401);
 
-  const attempts = await Promise.all([post(claim, owner), post(claim, owner)]);
+  expect((await post(claim, { ...owner, email: "second@example.com" })).status).toBe(401);
+  expect((await post("/api/auth/invite-claim", owner)).status).toBe(401);
+  expect(await (await fetch(new URL("/api/instance", local))).json()).toMatchObject({ ownerClaim: true });
+
+  const attempts = await Promise.all([post(claim, { ...owner, email: owner.email.toUpperCase() }), post(claim, owner)]);
   expect(attempts.map((r) => r.status).sort()).toEqual([201, 409]);
-  expect((await post(claim, { ...owner, email: "second@example.com" })).status).toBe(409);
+  expect((await post(claim, owner)).status).toBe(409);
+  expect((await post(claim, { ...owner, email: "second@example.com" })).status).toBe(401);
   expect(await (await fetch(new URL("/api/app/auth-config", local))).json()).toMatchObject({
     ownerClaim: false,
     signupOpen: false,
