@@ -1,5 +1,8 @@
 # The catalog
 
+> The CI, catalog and phone picture workflows described here belong to the upstream project. This fork does not have them
+> ([its checks](../../CONTRIBUTING.md#checks)).
+
 Every part of the kit, every screen of the web app and every window of the desktop app, in each of its states, as a
 story: one place to see the interface, and the pictures CI takes of main and of a pull request that asks for them.
 

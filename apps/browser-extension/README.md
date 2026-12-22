@@ -1,5 +1,8 @@
 # agentes.chat for Chromium
 
+> The Browser extension release workflow described here belongs to the upstream project. This fork does not have it
+> ([its checks](../../CONTRIBUTING.md#checks)).
+
 Connect the browser profile you use every day as a personal device. Ask an agent for help in your direct
 conversation in agentes.chat. The agent can open new tabs or work in a tab you share. Watch the cursor,
 review critical actions and take control back at any time. Routine actions run autonomously.

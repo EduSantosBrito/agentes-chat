@@ -7,13 +7,17 @@ This file is for every coding agent and contributor. Claude Code reads `CLAUDE.m
 
 ## Commands
 
-`bun run ci:local` (most of CI's checks, on this machine) · `bun test <file>` · `bun run typecheck` · `bun run lint` ·
+`bun run ci:local` (the same script this fork's CI runs) · `bun test <file>` · `bun run typecheck` · `bun run lint` ·
 `bun run format` · `bun run check:boundaries` · `bun run check:licenses` · `bun run db:generate <name>` ·
 `bun run docs:env` · `bun run dev`
 
 Run lint, typecheck, the tests you touched and boundaries before calling work done. Tests run on in-memory PGlite and
 fakes: no Docker, no local Postgres, no `.env`, no network. Run one test file at a time (`bun test path/to/x.test.ts`);
-CI runs the whole suite and is the verdict.
+CI runs only the tests listed in `scripts/ci-local.sh`, so for any other test your own run is the verdict.
+
+This fork's only workflow is `.github/workflows/workspace.yml`. Where other docs name another workflow or a check CI
+makes beyond `ci:local` (phone builds, desktop packaging, catalog pictures, geometry), they describe the upstream
+project's CI. Those rules still apply here: run the check locally where it has a command.
 
 ## Where the rest is
 

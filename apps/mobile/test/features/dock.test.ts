@@ -1084,10 +1084,5 @@ describe("the preview shows the sections' sheets as the app opens them", () => {
     expect(tabs).toContain('{ name: "tb-sheet-drive", ms: 4200, run: () => openSectionSheet("drive", BASE) },');
     expect(tabs).toContain('{ name: "tb-sheet-pushed", ms: 4200, run: () => router.push(PREVIEW_PUSHED as never) },');
     expect(tabs).toContain("<DockBase.Provider value={BASE}>");
-    // The pictures' job walks it by default.
-    const ios = readFileSync(join(APP, "../../.github/workflows/ios.yml"), "utf8");
-    expect(ios).toContain(
-      'default: "preview?tour=toolbar&v=toolbar preview/kit preview/kit?header=menu preview/sheet"',
-    );
   });
 });
