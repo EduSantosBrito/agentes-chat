@@ -38,11 +38,11 @@ Licensing: AGPL-3.0-only for everything public, outside contributions under the 
 
 - Unit tests are required. They run on in-memory PGlite and fakes (a fake model provider from `@agenteschat/providers/testing`): no Docker, no local Postgres, no `.env`, no network.
 - Real credentials go only in `.env` (only `dev`/`start` read it). Local development uses its own `DATABASE_URL`, never a production one.
-- To fix a failure, run one test file (`bun test path/to/file.test.ts`); CI runs the full suite.
+- To fix a failure, run one test file (`bun test path/to/file.test.ts`); CI runs only the tests listed in `scripts/ci-local.sh`.
 
 ## Commands
 
-`bun run ci:local` (every CI check but the image boot) · `bun test` · `bun run typecheck` · `bun run lint` · `bun run format` · `bun run check:boundaries` · `bun run check:licenses` · `bun run db:generate <name>` · `bun run docs:env` · `bun run dev`
+`bun run ci:local` (the same script CI runs) · `bun test` · `bun run typecheck` · `bun run lint` · `bun run format` · `bun run check:boundaries` · `bun run check:licenses` · `bun run db:generate <name>` · `bun run docs:env` · `bun run dev`
 
 Run lint, typecheck, tests and boundaries before declaring work done.
 

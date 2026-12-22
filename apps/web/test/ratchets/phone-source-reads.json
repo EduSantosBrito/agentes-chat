@@ -78,7 +78,7 @@
   "apps/mobile/test/features/devices-help.test.ts": 1,
   "apps/mobile/test/features/devices.test.ts": 2,
   "apps/mobile/test/features/directory-live.test.ts": 1,
-  "apps/mobile/test/features/dock.test.ts": 3,
+  "apps/mobile/test/features/dock.test.ts": 2,
   "apps/mobile/test/features/drive-filters.test.ts": 1,
   "apps/mobile/test/features/drive-folders.test.ts": 2,
   "apps/mobile/test/features/egress-share.test.ts": 1,

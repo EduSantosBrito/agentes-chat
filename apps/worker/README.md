@@ -73,6 +73,16 @@ and open in the general channel.
   in disposable machines. They never run a model on your subscription. The operator must authorize the
   network mode and budget. Do not put credentials in the command.
 
+## Check a change
+
+From the repository root, run `bun run ci:local`. GitHub Actions runs the same command on every pull request
+and every push to `main`, as the **Verify workspace** check. [CONTRIBUTING.md](../../CONTRIBUTING.md#checks) lists what it covers.
+
+These checks need no account or secret. They include the offline release check with the production
+hostname and Boat turned off, but they never sign in to Cloudflare or Infisical and never deploy.
+A passing check does not release anything. For production, follow the [release checklist](DEPLOY.md).
+A production deployment reads its secrets from Infisical and keeps the Alchemy state on the release host, not in GitHub.
+
 ## Scope and recovery
 
 This is not a drop-in replacement for the upstream engine. There is no email delivery or password reset,

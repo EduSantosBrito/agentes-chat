@@ -27,33 +27,53 @@ per organization in the app (**Settings → API keys**), not in `.env`.
 
 Give development a database of its own, never a production one. To run the production image
 instead, build it and start it with the compose file ([SELF_HOSTING.md](SELF_HOSTING.md), "From
-source"). The phone app builds in the Android and iOS workflows ([apps/mobile/README.md](apps/mobile/README.md)) and the
-desktop app (macOS, Windows and Linux) in the Desktop workflow (`.github/workflows/desktop.yml`).
+source"). This fork has no workflow that builds the phone app or the desktop installers.
 
 ## Checks
 
-CI does not start by itself on a pull request: a maintainer runs it on the branch before merging. These must pass:
+This fork has one GitHub Actions workflow, Workspace CI (`.github/workflows/workspace.yml`). It starts on
+every pull request, whatever its base branch, and on every push to `main`. Its one job, **Verify workspace**,
+runs `bun run ci:local` on an Ubuntu runner.
+
+Run the same command before you push. It needs Linux or WSL, Node 24, and the Bun version in
+`packageManager` in `package.json`. On WSL, put the Linux build of Bun before the Windows one on your `PATH`.
+The command stops at the first failure.
 
 | Check | Command |
 | --- | --- |
+| Install from the lockfile | `bun install --frozen-lockfile` |
 | Lint and format (Biome) | `bun run lint` (`bun run format` fixes what it can) |
 | `apps/` and `packages/` never import Cloud or `ee` code; comments and docs cite ADRs, not the maintainers' private notes | `bun run check:boundaries` |
 | No npm dependency under GPL, AGPL, a source-available or proprietary license, or none | `bun run check:licenses` |
-| Typecheck | `bun run typecheck` |
-| Build | `bun run build` |
-| Migrations match the schema | `bun run db:generate <name>` creates nothing |
-| Tests | `bun test <paths>` |
-| No secrets in the history | gitleaks, with `.gitleaks.toml` |
+| Typecheck of the Worker, web and desktop apps and of the `i18n`, `client` and `ui` packages | `bun run --cwd apps/worker typecheck`, and the same for each folder |
+| Tests of the Worker, the owner and team screens, the desktop app and the translations | `bun test <file>`, one process per file |
+| Build of the web client and the desktop frontend | `bun run --cwd apps/web build` and `bun run --cwd apps/desktop build` |
+| Offline check of the production Worker bundle | `bun --no-env-file scripts/check-release.ts`, from `apps/worker` with the settings in [DEPLOY.md](apps/worker/DEPLOY.md#check-the-release-offline) |
 
-`bun run ci:local` runs all of these in CI's order and prints a PASS/FAIL table (it needs `shellcheck` and
-`gitleaks` installed). Booting the image with `docker-compose.yml` is the one CI check it leaves out.
+Only the install uses the network. The workflow has no secrets, calls no real provider and deploys nothing.
+[DEPLOY.md](apps/worker/DEPLOY.md) covers production releases, which a person starts from the release host.
 
-Tests run on in-memory PGlite with a fake model provider: no `.env`, no Docker, no network. CI runs
-the browser-DOM tests (`apps/web`, `packages/ui`) in a process of their own, apart from the backend
-tests (`packages/*`, `apps/server`) and the phone and desktop tests (`apps/mobile/test`,
-`apps/desktop/test`); run them the same way, or just the files you touched
-(`bun test packages/engine/test/router.test.ts`). A pull request that touches the server, the web
-app, a package or the Docker files also boots the image with `docker-compose.yml`.
+CI does not test the PostgreSQL server, its engine or the phone app. It also does not build containers,
+desktop installers or phone apps. If you change code outside the checks above, run these yourself:
+
+- `bun run typecheck` covers every package.
+- `bun test <paths>` runs the tests you touched, for example `bun test packages/engine/test/router.test.ts`.
+  They use in-memory PGlite and a fake model provider, with no `.env`, Docker or network.
+- `bun run db:generate <name>` creates nothing when the migrations match the schema.
+
+CI does not scan for secrets either. Before you push, run `gitleaks git --config .gitleaks.toml --log-opts=HEAD --redact .`
+if you have gitleaks installed.
+
+### Run the workflow by hand or require it
+
+These steps work after `workspace.yml` is on `main`, the default branch. They need write access to the
+repository, and the branch rule needs admin access.
+
+- To run the workflow on a branch, open **Actions → Workspace CI → Run workflow** and choose the branch.
+  You can also run `gh workflow run workspace.yml --ref <branch>`.
+- To block merges until the checks pass, add a rule for `main` that requires the status check
+  **Verify workspace**. This rule is optional. GitHub lists the check only after it has completed at least
+  once in the repository, so let one run finish first.
 
 ## Conventions that matter
 
@@ -101,7 +121,8 @@ A pull request that changes a screen fills in the template's UI section: the scr
 - agentes.chat is AGPL-3.0-only ([LICENSE](LICENSE)). A package published under MIT says so in
   its own LICENSE, and contributions to it are MIT: today that is the setup CLI, `packages/setup`
   (`@agenteschat/setup`).
-- Contributions require accepting our [Contributor License Agreement](CLA.md) (CLA). The CLA bot
+- Contributions require accepting our [Contributor License Agreement](CLA.md) (CLA). This fork
+  does not run the CLA bot; the upstream project does. There, the bot
   asks in a comment on your first pull request, and you accept by commenting with the sentence it
   gives; after that it covers your later contributions too. There is no DCO sign-off. The bot goes
   by each commit's author, so commit with an email linked to your GitHub account. A commit that a bot or
