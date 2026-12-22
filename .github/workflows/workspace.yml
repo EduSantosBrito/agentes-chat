@@ -62,7 +62,6 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-      id-token: write # Infisical trusts this job's OIDC token instead of a stored credential
     env:
       BOAT_ENABLED: "false"
       BOAT_NETWORK: deny
@@ -100,19 +99,13 @@ jobs:
           INITIAL_DEPLOY: ${{ github.event_name == 'workflow_dispatch' && inputs.initial_deploy == true && github.run_attempt == '1' && 'true' || 'false' }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          INFISICAL_IDENTITY_ID: ${{ vars.INFISICAL_IDENTITY_ID }}
-          INFISICAL_OIDC_AUDIENCE: https://app.infisical.com
-          INFISICAL_API_URL: ${{ vars.INFISICAL_API_URL || 'https://us.infisical.com' }}
+          # Infisical's Secret Sync writes these four to the production environment. Only this step may read them.
+          AGENTES_SECRET: ${{ secrets.AGENTES_SECRET }}
+          OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+          OWNER_CLAIM_SHA256: ${{ secrets.OWNER_CLAIM_SHA256 }}
+          ALCHEMY_STATE_PASSPHRASE: ${{ secrets.ALCHEMY_STATE_PASSPHRASE }}
           ALCHEMY_TELEMETRY_DISABLED: "1"
-        run: |
-          : "${CLOUDFLARE_API_TOKEN:?Set this secret in the production environment}"
-          : "${CLOUDFLARE_ACCOUNT_ID:?Set this variable in the production environment}"
-          : "${INFISICAL_IDENTITY_ID:?Set this variable in the production environment}"
-          case "$INFISICAL_API_URL" in
-            https://*) ;;
-            *) echo "::error::INFISICAL_API_URL must start with https://"; exit 1 ;;
-          esac
-          bash scripts/deploy.sh
+        run: bash scripts/deploy.sh
       - name: Check the live site
         working-directory: apps/worker
         run: bun --no-env-file scripts/check-live.ts
