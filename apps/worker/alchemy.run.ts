@@ -10,6 +10,7 @@ import {
   productionConfig,
   stackName,
   statePassphrase,
+  stateStoreName,
   workerSecrets,
 } from "./src/deployment";
 import type { TeamLive } from "./src/live";
@@ -39,9 +40,11 @@ const production = ConfigProvider.layer(
 
 const state = Layer.unwrap(
   Effect.gen(function* () {
-    const local = Alchemy.localState();
-    if ((yield* Alchemy.Stage) !== "prod") return local;
-    return local.pipe(Layer.provide(passphraseEncryption({ passphrase: statePassphrase })), Layer.orDie);
+    if ((yield* Alchemy.Stage) !== "prod") return Alchemy.localState();
+    return Cloudflare.state({ workerName: stateStoreName }).pipe(
+      Layer.provide(passphraseEncryption({ passphrase: statePassphrase })),
+      Layer.orDie,
+    );
   }),
 );
 

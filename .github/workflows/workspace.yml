@@ -1,12 +1,21 @@
 name: Workspace CI
 
-# The private workspace's only workflow: one job that runs the same script as `bun run ci:local`. It checks and
-# never deploys, so it needs no secret and no write permission. Every base branch counts, stacked ones included.
 on:
   pull_request:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy main to production after the checks pass
+        type: boolean
+        required: true
+        default: false
+      initial_deploy:
+        description: First installation only (also check Deploy). Allow creating new production state and empty storage
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
@@ -33,3 +42,77 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun run ci:local
+
+  deploy:
+    name: Deploy production
+    needs: verify
+    if: >-
+      github.repository == 'EduSantosBrito/agentes-chat' &&
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.deploy == true) ||
+      (github.event_name == 'push' && vars.DEPLOY_ON_PUSH == 'true'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment:
+      name: production
+      url: https://chat.georankup.com
+    # One release at a time across runs, and never stopped halfway. A newer waiting release replaces an older one.
+    concurrency:
+      group: workspace-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # Infisical trusts this job's OIDC token instead of a stored credential
+    env:
+      BOAT_ENABLED: "false"
+      BOAT_NETWORK: deny
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - run: bun install --frozen-lockfile
+      - run: bun run --cwd apps/web build
+      - name: Check the release offline
+        working-directory: apps/worker
+        run: bun --no-env-file scripts/check-release.ts
+      # An approval or a rerun can come long after the checks. Any failure to read main also stops here.
+      - name: Require the current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$current" != "$GITHUB_SHA" ]; then
+            echo "::error::main is at $current, not the tested $GITHUB_SHA. Start a new run from main."
+            exit 1
+          fi
+      - name: Deploy
+        working-directory: apps/worker
+        env:
+          INITIAL_DEPLOY: ${{ github.event_name == 'workflow_dispatch' && inputs.initial_deploy == true && github.run_attempt == '1' && 'true' || 'false' }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          INFISICAL_IDENTITY_ID: ${{ vars.INFISICAL_IDENTITY_ID }}
+          INFISICAL_OIDC_AUDIENCE: https://app.infisical.com
+          INFISICAL_API_URL: ${{ vars.INFISICAL_API_URL || 'https://us.infisical.com' }}
+          ALCHEMY_TELEMETRY_DISABLED: "1"
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Set this secret in the production environment}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set this variable in the production environment}"
+          : "${INFISICAL_IDENTITY_ID:?Set this variable in the production environment}"
+          case "$INFISICAL_API_URL" in
+            https://*) ;;
+            *) echo "::error::INFISICAL_API_URL must start with https://"; exit 1 ;;
+          esac
+          bash scripts/deploy.sh
+      - name: Check the live site
+        working-directory: apps/worker
+        run: bun --no-env-file scripts/check-live.ts
