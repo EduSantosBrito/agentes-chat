@@ -1,4 +1,5 @@
 import { authErrorText } from "@agenteschat/client/lib/errors";
+import { OWNER_CLAIM_INVALID } from "@agenteschat/client/lib/guards";
 import { isEmail, nameIsPassword, passwordState } from "@agenteschat/client/lib/text";
 import { Button, Icon, Input, Locked } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -48,6 +49,7 @@ export function OwnerPage({ claim, invited }: { claim: string | null; invited: b
       return;
     }
     if (invited && result.status === 401) return setError(t("teamChat.checkInvite"));
+    if (result.code === OWNER_CLAIM_INVALID) return setError(t("auth.owner.checkClaim"));
     if (result.status === 401) return setProblem("wrongLink");
     if (result.status === 409) return setProblem("taken");
     setError(authErrorText(t, result));

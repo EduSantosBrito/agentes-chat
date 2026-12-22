@@ -795,6 +795,7 @@ export const en = {
       noLinkLead: "It was shown when this server was set up.",
       wrongLink: "This link isn't this server's.",
       wrongLinkLead: "Open the newest owner link made for this server.",
+      checkClaim: "Check the owner email address and link, then try again.",
       taken: "This server already has its owner.",
       takenLead: "Sign in with your account.",
     },

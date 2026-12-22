@@ -731,6 +731,7 @@
       "noLinkLead": "Bu sunucu kurulurken gösterilmişti.",
       "wrongLink": "Bu bağlantı bu sunucuya ait değil.",
       "wrongLinkLead": "Bu sunucu için oluşturulan en yeni sahip bağlantısını açın.",
+      "checkClaim": "Sahibin e-posta adresini ve bağlantıyı kontrol edip tekrar deneyin.",
       "taken": "Bu sunucunun zaten bir sahibi var.",
       "takenLead": "Hesabınızla giriş yapın."
     }

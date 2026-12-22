@@ -18,9 +18,14 @@ test("desktop discovery, private first account, and the web session share one id
   expect(discovery).toMatchObject({ ok: true, instance: { ownerClaim: true, signup: "invite" } });
   const claim = "/api/auth/owner-claim";
   expect((await post("/api/auth/sign-up/email", owner)).status).toBe(404);
-  expect((await post(claim, { ...owner, token: randomBytes(32).toString("hex") })).status).toBe(401);
-
-  expect((await post(claim, { ...owner, email: "second@example.com" })).status).toBe(401);
+  const refusal = async (input: typeof owner) => {
+    const response = await post(claim, input);
+    return { status: response.status, body: await response.json() };
+  };
+  const wrongToken = await refusal({ ...owner, token: randomBytes(32).toString("hex") });
+  expect(wrongToken).toEqual({ status: 401, body: { code: "OWNER_CLAIM_INVALID", message: expect.any(String) } });
+  expect(JSON.stringify(wrongToken)).not.toContain(owner.email);
+  expect(await refusal({ ...owner, email: "second@example.com" })).toEqual(wrongToken);
   expect((await post("/api/auth/invite-claim", owner)).status).toBe(401);
   expect(await (await fetch(new URL("/api/instance", local))).json()).toMatchObject({ ownerClaim: true });
 

@@ -1751,6 +1751,9 @@
   "auth.owner.wrongLinkLead": {
     "value": "Open the newest owner link made for this server."
   },
+  "auth.owner.checkClaim": {
+    "value": "Check the owner email address and link, then try again."
+  },
   "auth.owner.taken": {
     "value": "This server already has its owner."
   },

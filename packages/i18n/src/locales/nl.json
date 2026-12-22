@@ -731,6 +731,7 @@
       "noLinkLead": "Die werd getoond toen deze server werd ingesteld.",
       "wrongLink": "Deze link hoort niet bij deze server.",
       "wrongLinkLead": "Open de nieuwste eigenaarslink die voor deze server is gemaakt.",
+      "checkClaim": "Controleer het e-mailadres van de eigenaar en de link en probeer het opnieuw.",
       "taken": "Deze server heeft al een eigenaar.",
       "takenLead": "Log in met je account."
     }
