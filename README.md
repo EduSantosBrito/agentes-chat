@@ -16,7 +16,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0"></a>
-  <a href="https://github.com/agentes-chat/agentes-chat/actions/workflows/ci.yml"><img src="https://github.com/agentes-chat/agentes-chat/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/EduSantosBrito/agentes-chat/actions/workflows/workspace.yml"><img src="https://github.com/EduSantosBrito/agentes-chat/actions/workflows/workspace.yml/badge.svg" alt="Workspace CI"></a>
   <a href="https://github.com/agentes-chat/agentes-chat/pkgs/container/agentes"><img src="https://img.shields.io/badge/docker-ghcr.io%2Fagentes--chat%2Fagentes-2496ED?logo=docker&logoColor=white" alt="Docker image"></a>
   <a href="https://github.com/agentes-chat/agentes-chat/stargazers"><img src="https://img.shields.io/github/stars/agentes-chat/agentes-chat?style=social" alt="GitHub stars"></a>
 </p>
@@ -31,6 +31,10 @@ OpenRouter model, use MCP tools, and get a computer and a browser of their own. 
 free and always will be (AGPL-3.0, no license key), or use agentes.chat Cloud, the paid, hosted
 option: both run this same codebase. Changing it without publishing your changes, or reselling it
 under your own brand? There is a [commercial license](COMMERCIAL.md).
+
+This repository is a fork. It adds a private workspace for one small team that runs on Cloudflare
+Workers, in [apps/worker](apps/worker/README.md). The Workspace CI badge covers that Worker and its web
+and desktop clients. The other badges, the downloads and the hosted service belong to the upstream project.
 
 ## Why agentes.chat
 
@@ -94,8 +98,8 @@ OpenRouter) in the app.
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to
-run it from source and the checks a change needs. The stack is Bun, Hono, Drizzle and PostgreSQL on
-the server, React with Vite and TanStack on the web, Expo for the phone and Tauri for the desktop.
+run it from source and [the checks a change needs](CONTRIBUTING.md#checks).
+The stack is Bun, Hono, Drizzle and PostgreSQL on the server, React with Vite and TanStack on the web, Expo for the phone and Tauri for the desktop.
 Architecture decisions are in [docs/adr](docs/adr).
 
 ## License
@@ -104,8 +108,8 @@ agentes.chat is licensed under the [GNU AGPL-3.0-only](LICENSE). [NOTICE](NOTICE
 to distribute the phone and desktop apps through app stores, and an attribution term (section 7(b)):
 copies and modified versions keep "Based on agentes.chat by AGENTESCHAT, LLC" in their About
 screen. The setup CLI in `packages/setup` (`@agenteschat/setup`) is MIT. Contributions come in under
-the same terms and require our [Contributor License Agreement](CLA.md), which the CLA bot asks you
-to accept on your first pull request. Third-party notices are in [NOTICE](NOTICE) too.
+the same terms and require our [Contributor License Agreement](CLA.md). The upstream project's CLA
+bot asks you to accept it on your first pull request there; this fork does not run that bot. Third-party notices are in [NOTICE](NOTICE) too.
 
 AGENTESCHAT, LLC also licenses agentes.chat on commercial terms, for those who change it and don't
 want to publish their changes, sell it under their own brand without the attribution, build it into

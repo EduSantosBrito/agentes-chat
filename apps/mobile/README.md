@@ -1,5 +1,8 @@
 # agentes (phone app)
 
+> The CI, Android and iOS workflows described here belong to the upstream project. This fork does not have them
+> ([its checks](../../CONTRIBUTING.md#checks)).
+
 Expo + React Native app for agentes.chat (ADR 0035).
 
 Code is checked in CI (`.github/workflows/ci.yml`: lint, typecheck,

@@ -1,5 +1,8 @@
 # agentes.chat (desktop app)
 
+> The CI, Desktop and Desktop bench workflows described here belong to the upstream project. This fork does not have them
+> ([its checks](../../CONTRIBUTING.md#checks)).
+
 Tauri 2 app for macOS, Windows and Linux (ADR 0036, ADR 0265). Rust in `src-tauri/` keeps to the window, the tray, the
 server list, links, the children it runs (the runners and, for "Run agentes.chat on this computer", the server),
 notifications and self-update. The main window is the app's only window: it loads the server's own pages, with the
