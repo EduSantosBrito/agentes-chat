@@ -21,6 +21,7 @@ import type { Bindings } from "./bindings";
 import { registerBoat, sweepBoat } from "./boat";
 import { channelInput, channels, createChannel, cursor, hasChannel, history, messageInput, send } from "./chat";
 import { registerDocuments } from "./documents";
+import { emailAddress } from "./email";
 import { registerFiles, sweepFiles } from "./files";
 import { invite } from "./invitations";
 import { connectLive, notifyTeam } from "./live";
@@ -32,7 +33,7 @@ const app = new Hono<Bindings>();
 const localeInput = z.object({ locale: z.enum(LOCALE_CODES), auto: z.boolean().default(false) });
 const socialProviders = { google: false, github: false, apple: false };
 const version = "0.1.0-edge";
-const emailLookup = z.object({ email: z.email().max(254).toLowerCase() });
+const emailLookup = z.object({ email: emailAddress });
 
 async function waitingForOwner(env: WorkerEnv) {
   return (await env.DB.prepare('SELECT 1 FROM "user" LIMIT 1').first()) === null;
@@ -55,7 +56,7 @@ async function currentUser(env: WorkerEnv, headers: Headers) {
 }
 
 async function me(env: WorkerEnv, user: User): Promise<Me> {
-  const org = await workspaceOf(env.DB, user.id);
+  const org = await workspaceOf(env, user.id);
   return { user, organizations: org ? [summary(org, env)] : [] };
 }
 
@@ -166,10 +167,10 @@ app.post("/api/app/organizations", async (c) => {
   const input = workspaceInput.safeParse(await c.req.json().catch(() => null));
   if (!input.success) return c.json(failure(c.req.path, "org.invalid", "Invalid workspace"), 400);
   const user = c.get("user");
-  const existing = await workspaceOf(c.env.DB, user.id);
-  if (existing?.role === "member")
+  const existing = await workspaceOf(c.env, user.id);
+  if (user.email !== c.env.OWNER_EMAIL || existing?.role === "member")
     return c.json(failure(c.req.path, "org.forbidden", "Only the owner can create a workspace"), 403);
-  const { saved, created } = await createWorkspace(c.env.DB, user.id, input.data);
+  const { saved, created } = await createWorkspace(c.env, user.id, input.data);
   const organization = summary(saved, c.env);
   return c.json(
     {
@@ -184,7 +185,7 @@ app.post("/api/app/organizations", async (c) => {
 app.get("/api/app/connectors/catalog", (c) => c.json({ connectors: [], builtinScopes: [] } satisfies ConnectorCatalog));
 
 app.use("/api/app/organizations/:id/*", async (c, next) => {
-  const org = await workspaceOf(c.env.DB, c.get("user").id);
+  const org = await workspaceOf(c.env, c.get("user").id);
   if (!org || org.id !== c.req.param("id")) return c.notFound();
   c.set("workspace", org);
   await next();

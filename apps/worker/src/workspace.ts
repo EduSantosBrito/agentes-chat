@@ -33,13 +33,17 @@ const workspace = z.object({
 
 export type Workspace = z.infer<typeof workspace>;
 
-export async function workspaceOf(db: WorkerEnv["DB"], userId: string) {
-  const row = await db
-    .prepare(`SELECT o.id, o.name, o.mode, o.timezone, o.created_at AS createdAt,
+/**
+ * The workspace this person may enter. A recorded owner whose email is not OWNER_EMAIL was neither
+ * chosen nor invited, so they enter none. Their data and the other members stay as they are.
+ */
+export async function workspaceOf(env: WorkerEnv, userId: string) {
+  const row = await env.DB.prepare(`SELECT o.id, o.name, o.mode, o.timezone, o.created_at AS createdAt,
     CASE WHEN m.user_id = o.owner_id THEN 'owner' ELSE 'member' END AS role, c.id AS generalChannelId
     FROM members m JOIN organizations o ON m.org_id = o.id JOIN channels c ON c.org_id = o.id
-    WHERE m.user_id = ? AND c.name = 'general'`)
-    .bind(userId)
+    JOIN "user" u ON u.id = m.user_id
+    WHERE m.user_id = ? AND c.name = 'general' AND (m.user_id <> o.owner_id OR u.email = ?)`)
+    .bind(userId, env.OWNER_EMAIL)
     .first();
   return row ? workspace.parse(row) : null;
 }
@@ -57,7 +61,8 @@ export async function members(db: WorkerEnv["DB"], orgId: string): Promise<Membe
   return results;
 }
 
-export async function createWorkspace(db: WorkerEnv["DB"], owner: string, input: z.infer<typeof workspaceInput>) {
+export async function createWorkspace(env: WorkerEnv, owner: string, input: z.infer<typeof workspaceInput>) {
+  const db = env.DB;
   const id = crypto.randomUUID();
   const [created] = await db.batch([
     db
@@ -74,7 +79,7 @@ export async function createWorkspace(db: WorkerEnv["DB"], owner: string, input:
       )
       .bind(id),
   ]);
-  const saved = await workspaceOf(db, owner);
+  const saved = await workspaceOf(env, owner);
   if (!saved) throw new Error("Missing workspace after creation");
   return { saved, created: Boolean(created?.meta.changes) };
 }

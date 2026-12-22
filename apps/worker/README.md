@@ -7,8 +7,9 @@ metadata:
 
 Use this Cloudflare target for **one private team of three**, including its owner. The desktop app and
 responsive web client use the same site. The PostgreSQL server and its installers are separate targets.
-For production, start with the [release checklist](DEPLOY.md). For local development, follow these steps
-with disposable data. Existing local workspaces keep their owner and open in the general channel.
+Production runs at `https://chat.georankup.com`. To release it, start with the [release checklist](DEPLOY.md).
+For local development, follow these steps with disposable data. Existing local workspaces keep their owner
+and open in the general channel.
 
 1. From the repository root, build the shared web client.
 
@@ -19,7 +20,10 @@ with disposable data. Existing local workspaces keep their owner and open in the
    ```
 
 2. On the first run, create local secrets in a new `.env`. Keep the printed owner link private.
-   Skip this step if you already have a configuration.
+   The block is for bash. From fish, run `bash` first. `owner@example.com` is a made-up address for local use.
+
+   If you already have a `.env`, skip the block. Add an `OWNER_EMAIL` line with the address your local owner signs in with.
+   With any other address, that owner cannot open the workspace. This setting does not transfer ownership.
 
    ```sh
    (
@@ -27,20 +31,21 @@ with disposable data. Existing local workspaces keep their owner and open in the
      umask 077
      claim=$(openssl rand -hex 32)
      digest=$(printf %s "$claim" | openssl dgst -sha256 -r | cut -d' ' -f1)
-     printf 'AGENTES_SECRET=%s\nOWNER_CLAIM_SHA256=%s\n' "$(openssl rand -hex 48)" "$digest" > .env
+     printf 'AGENTES_SECRET=%s\nOWNER_EMAIL=owner@example.com\nOWNER_CLAIM_SHA256=%s\n' "$(openssl rand -hex 48)" "$digest" > .env
      printf 'http://localhost:1337/owner#claim=%s\n' "$claim"
    )
    ```
 
-3. Run `bun alchemy dev`. Open the owner link in a browser. Create the account and choose the team option.
+3. Run `bun alchemy dev`. Open the owner link in a browser. Create the account with the `OWNER_EMAIL` address
+   and choose the team option.
 4. In the desktop app, choose your own server. Enter `http://localhost:1337` and sign in with the same account.
    After a restart, open the server root to resume. Alchemy keeps local data and state in `.alchemy/`.
 
 ## Try the chat with three sessions
 
 1. In the general channel, choose **Invite people**. Enter a teammate’s email, create a link and copy it.
-   Share it privately. There is no email delivery. A link reserves a seat for 24 hours. Creating a new link
-   for the same email replaces the old link.
+   Share it privately. There is no email delivery, and nothing checks that the person owns the mailbox.
+   A link reserves a seat for 24 hours. Creating a new link for the same email replaces the old link.
 2. Open the link in a separate signed-out browser profile on the same machine. Enter the invited address,
    a name and a password. Repeat for the third person with a different browser profile. A localhost link
    cannot connect a teammate on another machine.

@@ -10,11 +10,12 @@ Keep development and its `.env` in a [separate checkout](README.md). Never copy 
 The first deployment creates a private bucket and database on R2 and D1, and a Worker with a Durable Object.
 Cloudflare runs the scheduled handler every five minutes.
 
+Production always uses `https://chat.georankup.com`. The commands in this guide are for bash.
+From fish, run `bash` first and stay in that shell.
+
 ## Check the release offline
 
 1. Start with a clean checkout of the public fork at the commit you intend to run. Use the repository's Bun version.
-   Replace `chat.example.com` with an unused hostname in an active Cloudflare zone in the target account.
-   Use a lowercase HTTPS origin without a port, path, query, credentials, or fragment.
 2. Install the locked dependencies and rebuild the web client from that same checkout. Then run the offline check.
    Only the check itself is offline.
 
@@ -22,7 +23,6 @@ Cloudflare runs the scheduled handler every five minutes.
    bun install --frozen-lockfile
    bun run --cwd apps/web build
    cd apps/worker
-   export PUBLIC_URL=https://chat.example.com
    export BOAT_ENABLED=false
    export BOAT_NETWORK=deny
    bun --no-env-file scripts/check-release.ts
@@ -41,21 +41,28 @@ Only Cloudflare can confirm the one-second startup limit, account permissions, a
 ## Configure the deployment account
 
 Use Workers Paid for password hashing. Confirm the budget for Workers, Durable Objects, R2 and D1 before provisioning.
-Enable R2 in the account. Configure an HTTP-to-HTTPS redirect for the chosen hostname.
-Leave the hostname free for the [Worker custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/).
+Enable R2 in the account. The `georankup.com` zone must be active in the same account.
+Configure an HTTP-to-HTTPS redirect for `chat.georankup.com`.
+
+Do not create a DNS record for `chat.georankup.com`. Alchemy attaches it as a
+[Worker custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/), and Cloudflare creates
+the DNS record and the certificate. Before the first deployment, check that the hostname has no DNS record and serves
+no other Worker. If it is in use, stop and find out what uses it.
 Alchemy disables both the stable `workers.dev` URL and version previews. Do not add alternate routes.
 
 1. In Infisical, use project slug `agentes-chat`, environment `prod`, and folder `/app`.
    Create separate production values in your password manager. Set these direct secrets without imports or references:
    - `AGENTES_SECRET`: 48 random bytes encoded as hex. Changing it invalidates authentication material.
+   - `OWNER_EMAIL`: the one address the owner signs in with. Never commit it.
+     For a workspace that already has an owner, see [Add the owner's address](#add-the-owners-address-to-an-existing-workspace).
    - `OWNER_CLAIM_SHA256`: the lowercase hex SHA-256 digest of a new 64-character random hex token.
      Hash the **text** without a newline. Keep the token itself only in the owner's password manager.
    - `ALCHEMY_STATE_PASSPHRASE`: a different 48 random bytes encoded as hex. Escrow a recovery copy separately.
      Losing it prevents Alchemy from opening encrypted state. Do not replace it like an application secret.
 2. Grant an Infisical machine identity access to look up that project and read those secrets.
    Use Universal Auth with the identity's client ID and client secret. A user token cannot resolve a project slug.
-3. From `apps/worker`, use a clean interactive shell with no `.env`, `CI`, `ALCHEMY_DIR`, `INFISICAL_*`, or
-   `CLOUDFLARE_*` overrides. Set the three public variables as above. Configure the profile once:
+3. From `apps/worker`, use a clean interactive shell with no `.env`, `CI`, `ALCHEMY_DIR`, `PUBLIC_URL`, `OWNER_EMAIL`,
+   `INFISICAL_*`, or `CLOUDFLARE_*` overrides. Set the two Boat variables as above. Configure the profile once:
 
    ```sh
    umask 077
@@ -79,20 +86,35 @@ Never use `--adopt` to work around missing state. Alchemy applies database migra
 ```sh
 alchemy plan --stage prod --profile chat-prod
 alchemy deploy --stage prod --profile chat-prod
-curl -fsS "$PUBLIC_URL/api/health"
-curl -fsS "$PUBLIC_URL/api/instance"
-curl -sS -o /dev/null -w '%{http_code}\n' "$PUBLIC_URL/api/app/me"
+curl -fsS https://chat.georankup.com/api/health
+curl -fsS https://chat.georankup.com/api/instance
+curl -sS -o /dev/null -w '%{http_code}\n' https://chat.georankup.com/api/app/me
 ```
 
-1. Expect `status: ok`, the configured `url` and `sourceUrl`, and a signed-out `401` on `/api/app/me`.
-   On a new database, `ownerClaim` is `true`.
-2. In Cloudflare, confirm that only the chosen hostname serves the Worker and that `FILES` has no public domain.
+1. Expect `status: ok`, `url` set to `https://chat.georankup.com`, the released `sourceUrl`, and a signed-out `401`
+   on `/api/app/me`. On a new database, `ownerClaim` is `true`.
+2. In Cloudflare, confirm that only `chat.georankup.com` serves the Worker and that `FILES` has no public domain.
    Check the five-minute trigger and confirm a successful scheduled invocation after it propagates.
-3. On the first deployment, open `https://chat.example.com/owner#claim=TOKEN` privately with the real hostname and token.
-   Create the owner account and workspace. Verify that `ownerClaim` is now `false`. Discard the private link.
-4. Invite two people with separate, private links. Sign in on a narrow browser and in Tauri using the same server origin.
+3. On the first deployment, open `https://chat.georankup.com/owner#claim=TOKEN` privately with the real token.
+   Create the owner account with the `OWNER_EMAIL` address, then the workspace. The Worker refuses the token with any
+   other address, and the address without the token. Verify that `ownerClaim` is now `false`. Discard the private link.
+4. Invite two people by email address. Send each person their own link privately. A link expires after 24 hours.
+   Sign in on a narrow browser and in Tauri using the same server origin.
    Send a message, reload its channel, and download an attachment from another member's session.
    Confirm that the source link opens the released commit. Keep each person's subscription login on their own computer.
+
+## Add the owner's address to an existing workspace
+
+A workspace created before `OWNER_EMAIL` existed needs the secret before its next deployment.
+
+**If `OWNER_EMAIL` does not match the current owner, that owner loses access to the workspace.** Their pending invitations
+stop working, and the new address gets no access. Other members keep theirs. The setting does not transfer ownership or delete data.
+
+1. Find the address that the current owner signs in with.
+2. Set that address as `OWNER_EMAIL` in `/app`. Then back up, check, plan, and deploy as for any update.
+3. Sign in as the owner and confirm that the workspace opens.
+
+To recover from a mismatch, set the current owner's address and deploy again.
 
 ## Enable ephemeral VMs only if approved
 
