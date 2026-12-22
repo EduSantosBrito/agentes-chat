@@ -27,3 +27,20 @@ provider sessions nor forwards them to virtual machines. Boat is reserved for ep
 
 The [local setup](../../apps/worker/README.md) ends at the first agent selection screen.
 This target does not yet support agent creation, chat, or team access.
+
+## Addendum (2026-12-22): one production hostname and a named owner
+
+Production always serves `https://chat.georankup.com`. The code fixes the hostname and derives `PUBLIC_URL` from it, so a
+release cannot advertise one origin and serve another. Alchemy attaches the hostname as a Worker custom domain, and Cloudflare
+manages its DNS record. Local development keeps its `localhost` origin.
+
+The first account now requires both the private owner token and the address in `OWNER_EMAIL`. A leaked owner link alone no
+longer creates the owner account. The token still works only while the user table is empty. In production, Alchemy reads
+`OWNER_EMAIL` from Infisical with the other application secrets, because this repository is public. A local `.env` holds a made-up address.
+
+The Worker also compares `OWNER_EMAIL` with the recorded owner of an existing workspace. On a mismatch, that owner cannot enter
+the workspace and their pending invitations open nothing. Other members keep access, and the data stays. The new address gains
+nothing, so changing the setting is not an ownership transfer. Restoring the owner's address restores access.
+
+The Worker does not verify that anyone controls their mailbox. Everyone except the owner joins through the invitations in
+[ADR 0324](0324-worker-team-chat.md).

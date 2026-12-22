@@ -3,10 +3,11 @@ import { ConfigProvider, Effect, Redacted } from "effect";
 import { deployment, productionConfig, statePassphrase, workerSecrets } from "../src/deployment";
 
 const prod = { stage: "prod", dev: false, revision: "a".repeat(40) };
-const url = "https://chat.example.com";
+const url = "https://chat.georankup.com";
 const auth = {
   AGENTES_SECRET: "a".repeat(48),
   OWNER_CLAIM_SHA256: "b".repeat(64),
+  OWNER_EMAIL: "nilo@example.com",
   ALCHEMY_STATE_PASSPHRASE: "c".repeat(48),
 };
 const source = (env: Record<string, string>) => ConfigProvider.fromEnv({ env, preserveEmptyStrings: true });
@@ -15,26 +16,32 @@ function run<A, E>(effect: Effect.Effect<A, E>, provider: ConfigProvider.ConfigP
   return Effect.runSync(effect.pipe(Effect.provideService(ConfigProvider.ConfigProvider, provider)));
 }
 
-test("production serves only the chosen custom domain and links to the checkout, not a configurable branch", () => {
-  const options = run(deployment(prod), source({ PUBLIC_URL: `${url}/`, SOURCE_URL: "https://example.com/main" }));
-  expect(options.domain).toBe("chat.example.com");
-  expect(options.workersDev).toBe(false);
-  expect(options.env.PUBLIC_URL).toBe(url);
-  expect(options.env.SOURCE_URL).toBe(`https://github.com/EduSantosBrito/agentes-chat/tree/${prod.revision}`);
-  expect(options.crons).toEqual(["*/5 * * * *"]);
+test("production serves only its own domain and links to the checkout, not a configurable branch", () => {
+  const allowed: Record<string, string>[] = [{}, { PUBLIC_URL: url }, { PUBLIC_URL: `${url}/` }];
+  for (const env of allowed) {
+    const options = run(deployment(prod), source({ ...env, SOURCE_URL: "https://example.com/main" }));
+    expect(options.domain).toBe("chat.georankup.com");
+    expect(options.workersDev).toBe(false);
+    expect(options.env.PUBLIC_URL).toBe(url);
+    expect(options.env.SOURCE_URL).toBe(`https://github.com/EduSantosBrito/agentes-chat/tree/${prod.revision}`);
+    expect(options.crons).toEqual(["*/5 * * * *"]);
+  }
 });
 
-test("production rejects missing, noncanonical and non-domain origins", () => {
-  expect(() => run(deployment(prod), source({}))).toThrow("PUBLIC_URL");
+test("production rejects a configured origin that is not its own domain", () => {
   for (const raw of [
-    "http://chat.example.com",
-    "https://name:password@chat.example.com",
+    "",
+    "https://chat.example.com",
+    "https://georankup.com",
+    `${url}.example.com`,
+    "http://chat.georankup.com",
+    "https://name:password@chat.georankup.com",
     `${url}/api`,
     `${url}?query`,
     `${url}#hash`,
     `${url}:1337`,
-    "https://127.0.0.1",
     "https://chat.workers.dev",
+    "http://localhost:1337",
   ]) {
     expect(() => run(deployment(prod), source({ PUBLIC_URL: raw }))).toThrow("PUBLIC_URL");
   }
@@ -103,4 +110,22 @@ test("an invalid claim digest fails without printing the input", () => {
   const load = () => run(workerSecrets("false"), invalid);
   expect(load).toThrow("OWNER_CLAIM_SHA256");
   expect(load).not.toThrow(/private-token/);
+});
+
+test("the owner's email comes only from Infisical, normalized and hidden", () => {
+  const { OWNER_EMAIL: _, ...others } = auth;
+  const load = (app: Record<string, string>) =>
+    run(workerSecrets("false"), productionConfig({ shell: source(auth), app: source({ ...others, ...app }) }));
+  expect(() => load({})).toThrow("OWNER_EMAIL");
+  const secrets = load({ OWNER_EMAIL: " Ana@Example.com\n" });
+  expect(Redacted.value(secrets.OWNER_EMAIL)).toBe("ana@example.com");
+  expect(JSON.stringify(secrets)).not.toContain("ana@example.com");
+});
+
+test("an invalid owner email fails without printing the input, in local development too", () => {
+  for (const raw of ["", "private-name", "ana@example.com,private-name@example.com", "private-name@example"]) {
+    const load = () => run(workerSecrets("false"), source({ ...auth, OWNER_EMAIL: raw }));
+    expect(load).toThrow("OWNER_EMAIL");
+    expect(load).not.toThrow(/private-name/);
+  }
 });

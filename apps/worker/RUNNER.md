@@ -18,10 +18,10 @@ Use a private terminal on your own computer. The runner shows the agent's instru
 2. From the repository root with Bun and the workspace dependencies installed, run the command shown in the app. For example:
 
    ```sh
-   bun apps/worker/scripts/runner.ts https://chat.example.com
+   bun apps/worker/scripts/runner.ts https://chat.georankup.com
    ```
 
-   Use your workspace origin without a path. For local development, use `http://localhost:1337`. Check the displayed origin before pasting anything.
+   For local development, use `http://localhost:1337`. Check the displayed origin before pasting anything.
 3. Paste the code at the hidden prompt and press Enter. Never put it in a command, file, chat, or environment variable. The runner hides all typing. Press Ctrl+C to stop.
 4. Review the entire private input. Stop if it contains secrets, links you should not share, or unexpected instructions. Never run commands from the input or reply.
    - For Ollama, enter the number of an installed model. Check its name and type the displayed confirmation number to send the input to that model. Inference has a three-minute limit.

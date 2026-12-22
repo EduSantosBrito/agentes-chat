@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { Config, ConfigProvider, Effect, Schema } from "effect";
-import { z } from "zod";
+import { Config, ConfigProvider, Effect, Redacted, Schema } from "effect";
+import { emailAddress } from "./email";
 
 export const stackName = "AgentesChat";
+const productionUrl = "https://chat.georankup.com";
 export const boatEnabled = Config.Literals(["true", "false"], "BOAT_ENABLED").pipe(Config.withDefault("false"));
 
 export function checkout() {
@@ -17,20 +18,15 @@ export function deployment({ stage, dev, revision }: { stage: string; dev: boole
   return Effect.gen(function* () {
     if (dev && stage === "prod") throw new Error("Local development cannot use the prod stage");
     if (!dev && stage !== "prod") throw new Error("Use --stage prod for production");
-    const origin = Config.String("PUBLIC_URL");
-    const raw = yield* dev ? origin.pipe(Config.withDefault("http://localhost:1337")) : origin;
+    const raw = yield* Config.String("PUBLIC_URL").pipe(
+      Config.withDefault(dev ? "http://localhost:1337" : productionUrl),
+    );
     const url = URL.parse(raw);
     if (!url || (raw !== url.origin && raw !== `${url.origin}/`) || !["http:", "https:"].includes(url.protocol)) {
       throw new Error("PUBLIC_URL must be a canonical HTTP(S) origin without a path, credentials, query, or fragment");
     }
-    if (
-      !dev &&
-      (url.protocol !== "https:" ||
-        url.port ||
-        !z.regexes.domain.test(url.hostname) ||
-        /(^|\.)workers\.dev$/.test(url.hostname))
-    ) {
-      throw new Error("PUBLIC_URL must use HTTPS on a custom domain without a port");
+    if (!dev && url.origin !== productionUrl) {
+      throw new Error(`Production serves only ${productionUrl}. Unset PUBLIC_URL or set it to that origin`);
     }
     const enabled = yield* boatEnabled;
     const network = yield* Config.Literals(["deny", "standard"], "BOAT_NETWORK").pipe(Config.withDefault("deny"));
@@ -64,6 +60,7 @@ export function productionConfig({ shell, app, boat }: { shell: Source; app: Sou
     switch (path[0]) {
       case "AGENTES_SECRET":
       case "OWNER_CLAIM_SHA256":
+      case "OWNER_EMAIL":
       case "ALCHEMY_STATE_PASSPHRASE":
         return app.load(path);
       case "BOAT_API_KEY":
@@ -84,9 +81,13 @@ export function workerSecrets(enabled: "true" | "false") {
       Schema.Redacted(Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/))),
       "OWNER_CLAIM_SHA256",
     );
+    const owner = yield* Config.schema(Schema.Redacted(Schema.String), "OWNER_EMAIL");
+    const email = emailAddress.safeParse(Redacted.value(owner).trim());
+    if (!email.success) throw new Error("OWNER_EMAIL must be one valid email address");
     return {
       AGENTES_SECRET: auth,
       OWNER_CLAIM_SHA256: claim,
+      OWNER_EMAIL: Redacted.make(email.data),
       ...(enabled === "true"
         ? {
             BOAT_API_KEY: yield* Config.schema(
