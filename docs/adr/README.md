@@ -271,3 +271,4 @@ Short records of decisions that shape the backend. One file per decision, number
 | [0323](0323-worker-bootstrap.md) | Private Worker target: Alchemy and the shared desktop and web sign-in (accepted) |
 | [0324](0324-worker-team-chat.md) | A private team on the Worker: invitations, shared history and hibernating WebSockets (accepted) |
 | [0325](0325-worker-private-execution.md) | Private drafts, local execution, shared files and optional disposable machines (accepted) |
+| [0326](0326-worker-release-from-github-actions.md) | Worker releases run only in GitHub Actions: a `production` environment, Infisical through OIDC, and Alchemy state in its own Cloudflare Worker (accepted) |

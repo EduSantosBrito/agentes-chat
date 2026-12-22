@@ -80,8 +80,10 @@ and every push to `main`, as the **Verify workspace** check. [CONTRIBUTING.md](.
 
 These checks need no account or secret. They include the offline release check with the production
 hostname and Boat turned off, but they never sign in to Cloudflare or Infisical and never deploy.
-A passing check does not release anything. For production, follow the [release checklist](DEPLOY.md).
-A production deployment reads its secrets from Infisical and keeps the Alchemy state on the release host, not in GitHub.
+
+A separate job, **Deploy production**, releases `main` after the checks pass. It runs only when someone asks for it,
+or on pushes to `main` if the repository variable `DEPLOY_ON_PUSH` is `true`. It reads the application secrets from Infisical
+and keeps the Alchemy state in Cloudflare. Do not deploy from your own computer. Follow the [release checklist](DEPLOY.md).
 
 ## Scope and recovery
 
