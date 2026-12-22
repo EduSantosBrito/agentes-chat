@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:te
 import { Request as Outbound, Response } from "miniflare";
 import { z } from "zod";
 import { connection, fakeCodex } from "./codex-fixture";
-import { get, joinTeam, local, makeTeam, origin, post, runtime, setup } from "./runtime";
+import { get, joinTeam, local, logs, makeTeam, origin, post, runtime, setup } from "./runtime";
 
 const reply = "Codex test reply";
 const turnShape = z.strictObject({
@@ -75,6 +75,21 @@ const freed = async () => {
   const db = await runtime.getD1Database("DB");
   await until(async () => !(await db.prepare("SELECT 1 FROM agent_turns WHERE active = 1").first()), "a free slot");
 };
+
+/** The one event of the failed turn, without its IDs. Nothing Boat or the person said can be in the log. */
+async function failure() {
+  const failures = () => logs.filter((log) => log.includes("agent_chat.failed"));
+  await until(async () => failures().length > 0, "the failure's event");
+  expect(failures()).toHaveLength(1);
+  expect(logs.join("\n")).not.toMatch(/credential|Hello|boat\.dev|bx_|private words/);
+  const fields = Array.from(
+    (failures()[0] ?? "").matchAll(/(\w+): (\[[^\]]*\]|'[^']*'|\d+)/g),
+    ([, name, value = ""]) => [name, JSON.parse(value.replaceAll("'", '"'))],
+  );
+  const { runId, orgId, durationMs, ...event } = Object.fromEntries(fields);
+  expect([typeof runId, typeof orgId, typeof durationMs]).toEqual(["string", "string", "number"]);
+  return event;
+}
 
 function client(base: string, cookie: string) {
   const chat = `${base}/agent-chat`;
@@ -186,10 +201,15 @@ describe("with the Boat key", () => {
   });
   beforeEach(() => {
     fake = boat();
+    logs.length = 0;
   });
-  // A person can keep 20 assistants, and every test makes its own.
+  // A person can keep 20 assistants and send 30 requests a day, and every test makes its own.
   afterEach(async () => {
-    await (await runtime.getD1Database("DB")).prepare("DELETE FROM assistants").run();
+    const db = await runtime.getD1Database("DB");
+    await db.batch([
+      db.prepare("DELETE FROM assistants"),
+      db.prepare("UPDATE agent_turns SET created_at = 0 WHERE active = 0"),
+    ]);
   });
 
   async function newChannel(name: string) {
@@ -386,10 +406,10 @@ describe("with the Boat key", () => {
     expect(await me.messages(channelId)).toHaveLength(1);
   });
 
-  test.each(["deleted", "unlinked", "late"])(
+  test.each(["deleted", "unlinked", "late", "too late to read an answer"])(
     "no prompt leaves when its agent is %s while the VM starts",
     async (how) => {
-      const channelId = await newChannel(`starting-${how}`);
+      const channelId = await newChannel(`starting-${how.length}`);
       const agentId = await me.assistant();
       expect((await me.link(channelId, { agentId, handle: "ana", follow: false })).status).toBe(200);
       const linkId = (await me.channel(channelId)).agent?.id;
@@ -410,13 +430,22 @@ describe("with the Boat key", () => {
       await until(async () => checking, "the readiness check");
       if (how === "deleted") expect((await me.forget(agentId)).status).toBe(200);
       if (how === "unlinked") expect((await me.unlink(channelId)).status).toBe(200);
-      if (how === "late")
+      const age = how === "late" ? 100_000 : how === "too late to read an answer" ? 90_000 : 0;
+      if (age)
         await (await runtime.getD1Database("DB"))
-          .prepare("UPDATE agent_turns SET created_at = created_at - 100000 WHERE active = 1")
+          .prepare("UPDATE agent_turns SET created_at = created_at - ? WHERE active = 1")
+          .bind(age)
           .run();
       release();
       await freed();
       expect([fake.created(), fake.prompts.length, fake.deleted()]).toEqual([1, 0, 1]);
+      if (age)
+        expect(await failure()).toEqual({
+          event: "agent_chat.failed",
+          reason: "start",
+          stage: "revalidation",
+          cause: "late",
+        });
       expect((await me.messages(channelId)).filter((message) => message.agentName)).toEqual([]);
     },
   );
@@ -519,6 +548,25 @@ describe("with the Boat key", () => {
       expect((await me.messages(channelId)).map((message) => message.text)).toEqual(["@ana hello"]);
       expect([fake.created(), fake.prompts.length, fake.deleted()]).toEqual([1, 1, 1]);
     });
+
+    test.each([
+      ["environment", "/environments", { reason: "disconnected" }, [0, 0, 0]],
+      ["VM's network", "/network", { reason: "start", stage: "revalidation", cause: "withdrawn" }, [1, 0, 1]],
+    ])("a request whose %s is being checked sends no prompt and leaves no VM", async (_, path, why, counts) => {
+      const channelId = await newChannel(`deposed-${path.slice(1)}`);
+      const target = await published(channelId, false);
+      fake.gate = {
+        matches: ({ url }) => new URL(url).pathname.endsWith(path),
+        answer: () => depose().then(() => null),
+      };
+      expect((await me.ask(target, "@ana hello")).status).toBe(202);
+      await freed();
+      await restore();
+      expect(await failure()).toEqual({ event: "agent_chat.failed", ...why });
+      expect((await me.channel(channelId)).latest).toMatchObject({ status: "failed", reply: null });
+      expect((await me.messages(channelId)).map((message) => message.text)).toEqual(["@ana hello"]);
+      expect([fake.created(), fake.prompts.length, fake.deleted()]).toEqual(counts);
+    });
   });
 
   test("racing requests reserve one slot, save one message, and start one VM", async () => {
@@ -545,10 +593,10 @@ describe("with the Boat key", () => {
   });
 
   test.each([
-    ["its environment is refused", ["GET /api/v1/environments"], 403],
-    ["its environment cannot be checked", ["GET /api/v1/environments"], 503],
-    ["Boat refuses its VM", ["GET /api/v1/environments", "POST /api/v1/sandboxes"], 402],
-  ])("when %s, the turn fails and the person can ask again at once", async (_, expected, status) => {
+    ["its environment is refused", ["GET /api/v1/environments"], 403, "environment"],
+    ["its environment cannot be checked", ["GET /api/v1/environments"], 503, "environment"],
+    ["Boat refuses its VM", ["GET /api/v1/environments", "POST /api/v1/sandboxes"], 402, "creation"],
+  ])("when %s, the turn fails and the person can ask again at once", async (_, expected, status, stage) => {
     const agentId = await me.assistant();
     const target = { kind: "private", agentId };
     fake.gate = {
@@ -560,11 +608,85 @@ describe("with the Boat key", () => {
     await freed();
     // No VM can exist, so nothing is looked up, deleted, or sent.
     expect(fake.calls).toEqual(expected);
+    expect(await failure()).toEqual({
+      event: "agent_chat.failed",
+      reason: "start",
+      stage,
+      cause: "status",
+      httpStatus: status,
+    });
     fake.gate = null;
     expect((await me.ask(target, "Again")).status).toBe(202);
     expect(await me.ended(async () => (await me.history(agentId)).at(-1))).toMatchObject({ status: "done", reply });
     await freed();
     expect([fake.prompts.length, fake.deleted()]).toEqual([1, 1]);
+  });
+
+  describe("while the VM's network is checked", () => {
+    const network = (change: () => object | null) => {
+      fake.gate = {
+        matches: ({ url }) => new URL(url).pathname.endsWith("/network"),
+        answer: async (request) => {
+          const values = change();
+          const healthy = z.looseObject({ network: z.looseObject({}) });
+          const body = healthy.parse(await (await fake.respond(request)).json());
+          return values && Response.json({ ...body, network: { ...body.network, ...values } });
+        },
+      };
+    };
+
+    test("a policy that takes more than 5 seconds to be enforced still gets an answer", async () => {
+      const agentId = await me.assistant();
+      let first = 0;
+      network(() => {
+        first ||= Date.now();
+        return Date.now() - first < 5500 ? { status: "pending" } : null;
+      });
+      expect((await me.ask({ kind: "private", agentId }, "Hello")).status).toBe(202);
+      expect(await me.ended(async () => (await me.history(agentId)).at(-1))).toMatchObject({ status: "done", reply });
+      await freed();
+      expect([fake.created(), fake.prompts.length, fake.deleted()]).toEqual([1, 1, 1]);
+    });
+
+    test("an open one gets no prompt, its VM is deleted, and the log names only the wrong field", async () => {
+      const agentId = await me.assistant();
+      network(() => ({ mode: "private words", "private words": connection.key }));
+      expect((await me.ask({ kind: "private", agentId }, "Hello")).status).toBe(202);
+      expect(await me.ended(async () => (await me.history(agentId)).at(-1))).toMatchObject({ status: "failed" });
+      await freed();
+      expect([fake.created(), fake.prompts.length, fake.deleted()]).toEqual([1, 0, 1]);
+      expect(await failure()).toEqual({
+        event: "agent_chat.failed",
+        reason: "start",
+        stage: "network",
+        cause: "invalid",
+        httpStatus: 200,
+        fields: ["network.mode"],
+      });
+    });
+  });
+
+  test("a step that Boat never answers is told from one it refuses", async () => {
+    const agentId = await me.assistant();
+    fake.gate = { matches: () => true, answer: () => Bun.sleep(5000).then(() => null) };
+    expect((await me.ask({ kind: "private", agentId }, "Hello")).status).toBe(202);
+    await freed();
+    expect(await failure()).toEqual({
+      event: "agent_chat.failed",
+      reason: "start",
+      stage: "environment",
+      cause: "timeout",
+    });
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  test("a waiting request that is too old to be answered in time starts no VM", async () => {
+    const agentId = await me.assistant();
+    await lost(agentId, Date.now() - 90_000, null);
+    await sweep();
+    await freed();
+    expect(await failure()).toEqual({ event: "agent_chat.failed", reason: "timeout" });
+    expect(fake.calls).toEqual([]);
   });
 
   test("an unclear answer to the VM's creation keeps the slot until no VM can appear", async () => {
@@ -585,7 +707,7 @@ describe("with the Boat key", () => {
     expect([fake.created(), fake.prompts.length]).toEqual([1, 0]);
   });
 
-  test("a request whose agent is deleted while its environment is checked starts no VM", async () => {
+  test.each(["deleted", "late"])("a request that is %s once its environment is checked starts no VM", async (how) => {
     const agentId = await me.assistant();
     let release = () => {};
     const blocked = new Promise<null>((resolve) => {
@@ -594,7 +716,11 @@ describe("with the Boat key", () => {
     fake.gate = { matches: () => true, answer: () => blocked };
     expect((await me.ask({ kind: "private", agentId }, "Hello")).status).toBe(202);
     await until(async () => fake.calls.length === 1, "the environment check");
-    expect((await me.forget(agentId)).status).toBe(200);
+    if (how === "deleted") expect((await me.forget(agentId)).status).toBe(200);
+    else
+      await (await runtime.getD1Database("DB"))
+        .prepare("UPDATE agent_turns SET created_at = created_at - 90000 WHERE active = 1")
+        .run();
     release();
     await freed();
     expect(fake.calls).toEqual(["GET /api/v1/environments"]);

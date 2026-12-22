@@ -271,7 +271,7 @@ Codex chat is off until `BOAT_API_KEY` reaches the `production` environment. **T
 the sync turns chat on for the workspace owner. Sync it only when you want chat. There is no flag to set.
 
 1. Read [what the Boat account needs](CODEX.md#check-the-boat-account) and [what the key can do](CODEX.md#know-what-the-key-can-do).
-   The existing service key works. A restricted one is safer.
+   You can reuse the existing service key. A restricted one is safer.
 2. In Infisical, keep the key as `BOAT_API_KEY` in `prod`, folder `/app/boat`, with nothing else in that folder.
    Store the plain key, not JSON. Never put it in `/app`.
 3. Add a second Secret Sync with `/app/boat` as its **Secret Path**. Use the existing GitHub Connection and the same options as
@@ -279,7 +279,7 @@ the sync turns chat on for the workspace owner. Sync it only when you want chat.
    Without it, this sync deletes the other production secrets. Do not change the `/app` sync.
 4. List the secret names in GitHub again. Expect `BOAT_API_KEY` next to the five from before.
 5. [Back up and deploy](#deploy-and-check-the-workspace), then [run the first test](CODEX.md#run-the-first-test).
-   No release has tested this path with a real Boat account yet.
+   A successful deployment does not verify a Codex reply. If it fails, [check the failed step](CODEX.md#find-out-why-a-request-failed) before retrying.
 
 A missing or empty key does not stop a release. It only leaves chat off. A key with a space or a line break stops the release
 before anything changes.

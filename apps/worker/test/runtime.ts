@@ -10,6 +10,8 @@ export const login = { email: "nilo@example.com", password };
 export const owner = { ...login, name: "Nilo", token };
 export let runtime: Miniflare;
 export let local: URL;
+/** Everything the Worker wrote to its log, as the runtime prints it. */
+export const logs: string[] = [];
 
 export async function migrate(from: number, through = Infinity) {
   const db = await runtime.getD1Database("DB");
@@ -44,6 +46,10 @@ export function setup(
     if (!bundle.success || !entry) throw new AggregateError(bundle.logs);
     runtime = new Miniflare({
       cf: false,
+      handleStructuredLogs: ({ message }) => {
+        logs.push(message);
+        process.stderr.write(`${message}\n`);
+      },
       workers: [
         {
           dev: boat ? { outboundService: { type: "fetcher", handler: boat.outbound } } : {},
