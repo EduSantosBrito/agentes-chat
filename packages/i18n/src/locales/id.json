@@ -715,6 +715,7 @@
       "noLinkLead": "Tautan itu ditampilkan saat server ini disiapkan.",
       "wrongLink": "Tautan ini bukan milik server ini.",
       "wrongLinkLead": "Buka tautan pemilik terbaru yang dibuat untuk server ini.",
+      "checkClaim": "Periksa alamat email pemilik dan tautannya, lalu coba lagi.",
       "taken": "Server ini sudah punya pemilik.",
       "takenLead": "Masuk dengan akunmu."
     }

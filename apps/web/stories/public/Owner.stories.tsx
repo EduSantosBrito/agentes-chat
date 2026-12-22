@@ -1,3 +1,4 @@
+import { OWNER_CLAIM_INVALID } from "@agenteschat/client/lib/guards";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import { screen } from "../app";
@@ -30,6 +31,20 @@ export const Filled: StoryObj = screen("/owner", {
     await userEvent.type(page().getByLabelText("Email"), "walter@example.com");
     await userEvent.type(page().getByLabelText("Create a password"), "short");
     await expect(page().getByRole("button", { name: /Create the owner account/ })).toBeDisabled();
+  },
+});
+
+/** The email or the link was refused, never saying which: the form stays for another try. */
+export const RefusedClaim: StoryObj = screen("/owner", {
+  state: out(),
+  auth: { claim: { ok: false, status: 401, code: OWNER_CLAIM_INVALID, message: "" } },
+  prepare: withClaim,
+  play: async () => {
+    await userEvent.type(await page().findByLabelText("Your name", {}, { timeout: 5000 }), "Walter");
+    await userEvent.type(page().getByLabelText("Email"), "walter@example.com");
+    await userEvent.type(page().getByLabelText("Create a password"), "a long example password");
+    await userEvent.click(page().getByRole("button", { name: /Create the owner account/ }));
+    await expect(await page().findByRole("alert")).toHaveTextContent("Check the owner email address and link");
   },
 });
 

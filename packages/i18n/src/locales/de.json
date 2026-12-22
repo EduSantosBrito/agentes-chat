@@ -731,6 +731,7 @@
       "noLinkLead": "Er wurde beim Einrichten dieses Servers angezeigt.",
       "wrongLink": "Dieser Link gehört nicht zu diesem Server.",
       "wrongLinkLead": "Öffne den neuesten Inhaber-Link, der für diesen Server erstellt wurde.",
+      "checkClaim": "Prüfe die E-Mail-Adresse des Inhabers und den Link und versuche es dann erneut.",
       "taken": "Dieser Server hat schon einen Inhaber.",
       "takenLead": "Melde dich mit deinem Konto an."
     }
